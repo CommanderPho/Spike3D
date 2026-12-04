@@ -14,6 +14,9 @@ export SPIKE3D_REPO_ROOT='/scratch/kdiba_root/kdiba99/halechr/repos/Spike3D_Expl
 git pull
 ./scripts/unix/repos_pull_changes.sh
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy
+
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-29 --computer GL --tbin 0.075 --phases 2 --shuffles 300
+
 ```
 
 ## Lab Workstation:
