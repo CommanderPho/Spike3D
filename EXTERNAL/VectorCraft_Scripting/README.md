@@ -114,18 +114,29 @@ summary = vc.info("art.vectorcraft")
 
 ## Live GUI control (`--control`)
 
-Start VectorCraft with a control port (loopback only; default used by discovery is **7979**):
+Start VectorCraft with a control port **and** a control token (required since VectorCraft **0.25.1**; loopback only; default discovery port **7979**):
 
 ```powershell
-& "C:\Program Files\VectorCraft\vectorcraft.exe" --control 7979
+# From EXTERNAL/VectorCraft_Scripting (dot-source so the token env stays in this shell):
+. ".\scripts\Launch VectorCraft with Control.ps1"
+# Or persist for new terminals/kernels:
+. ".\scripts\Launch VectorCraft with Control.ps1" -PersistEnv
 ```
 
-Optional: `$env:VECTORCRAFT_CONTROL_PORT = "7979"` (or `VECTORCRAFT_CONTROL_PORTS` comma-separated).
+Manual equivalent:
+
+```powershell
+$tokenFile = "$env:USERPROFILE\.vectorcraft-control-token"
+& "C:\Program Files\VectorCraft\vectorcraft.exe" --control 7979 --control-token-file $tokenFile
+$env:VECTORCRAFT_CONTROL_TOKEN_FILE = $tokenFile
+```
+
+Optional: `$env:VECTORCRAFT_CONTROL_PORT = "7979"` (or `VECTORCRAFT_CONTROL_PORTS` comma-separated). Token resolution for the Python client: `token=` → `token_file=` → `VECTORCRAFT_CONTROL_TOKEN` → `VECTORCRAFT_CONTROL_TOKEN_FILE` → `~/.vectorcraft-control-token` (same default as the launcher). Auth (`auth` with the token) runs automatically on every connect/reconnect. Note: `-PersistEnv` updates User env for *new* processes; Jupyter kernels spawned by an already-running Cursor/VS Code often still need the default token-file fallback (or a full app restart) to see those vars.
 
 ```python
 from vectorcraft_scripting import ObjectQuery, connect_first, discover_instances
 
-# Running instances that answer the control protocol
+# Running instances that answer the control protocol (after auth)
 instances = discover_instances()
 print([(i.port, i.pid) for i in instances])
 
@@ -141,9 +152,9 @@ finally:
     live.close()
 ```
 
-Discovery order: explicit ports → `VECTORCRAFT_CONTROL_PORT(S)` → `7979` → Windows listeners owned by `vectorcraft.exe`, each verified with `ui.inspect`.
+Discovery order: explicit ports → `VECTORCRAFT_CONTROL_PORT(S)` → `7979` → Windows listeners owned by `vectorcraft.exe`, each verified with `ui.inspect` (after control auth when a token is available).
 
-With `auto_reconnect=True` (default), idle peer closes (~5 minutes on the app side) are recovered automatically: the next RPC reconnects and retries once. Pass `auto_reconnect=False` (or call `live.reconnect()` yourself) for strict fail-fast behavior.
+With `auto_reconnect=True` (default), idle peer closes (~5 minutes on the app side) are recovered automatically: the next RPC reconnects (re-authenticates) and retries once. Pass `auto_reconnect=False` (or call `live.reconnect()` yourself) for strict fail-fast behavior.
 
 Live helpers:
 

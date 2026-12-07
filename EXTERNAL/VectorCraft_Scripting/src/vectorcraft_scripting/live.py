@@ -21,7 +21,7 @@ class LiveVectorCraft:
     after reconnecting. Set ``auto_reconnect=False`` for strict fail-fast behavior.
     """
 
-    def __init__(self, host: str = DEFAULT_HOST, port: int = DEFAULT_CONTROL_PORT, *, connect_timeout: float = 0.5, request_timeout: float = 60.0, connection: Optional[ControlConnection] = None, auto_reconnect: bool = True):
+    def __init__(self, host: str = DEFAULT_HOST, port: int = DEFAULT_CONTROL_PORT, *, connect_timeout: float = 0.5, request_timeout: float = 60.0, connection: Optional[ControlConnection] = None, auto_reconnect: bool = True, token: Optional[str] = None, token_file: Optional[Union[str, Path]] = None):
         self.host = host
         self.port = int(port)
         self.auto_reconnect = auto_reconnect
@@ -30,7 +30,7 @@ class LiveVectorCraft:
         if connection is not None:
             self._conn = connection
         else:
-            self._conn = ControlConnection(host=host, port=port, connect_timeout=connect_timeout, request_timeout=request_timeout)
+            self._conn = ControlConnection(host=host, port=port, connect_timeout=connect_timeout, request_timeout=request_timeout, token=token, token_file=token_file)
 
 
     @property

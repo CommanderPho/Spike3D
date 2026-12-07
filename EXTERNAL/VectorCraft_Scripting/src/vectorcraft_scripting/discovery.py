@@ -6,7 +6,8 @@ import os
 import subprocess
 import sys
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, TYPE_CHECKING
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, TYPE_CHECKING, Union
 
 from .control import DEFAULT_CONTROL_PORT, DEFAULT_HOST, probe_control
 from .errors import NoInstanceError
@@ -124,8 +125,8 @@ def collect_candidate_ports(ports: Optional[Sequence[int]] = None, *, include_wi
     return _dedupe_ports(candidates)
 
 
-def discover_instances(ports: Optional[Sequence[int]] = None, *, host: str = DEFAULT_HOST, connect_timeout: float = 0.35, include_windows_process_scan: bool = True) -> List[LiveInstance]:
-    """Probe candidate ports; return those that answer ``ui.inspect``."""
+def discover_instances(ports: Optional[Sequence[int]] = None, *, host: str = DEFAULT_HOST, connect_timeout: float = 0.35, include_windows_process_scan: bool = True, token: Optional[str] = None, token_file: Optional[Union[str, Path]] = None) -> List[LiveInstance]:
+    """Probe candidate ports; return those that answer ``ui.inspect`` (after control auth when a token is available)."""
     pid_by_port: Dict[int, Optional[int]] = {}
     if include_windows_process_scan and ports is None:
         for port, pid in _windows_vectorcraft_listen_ports():
@@ -134,7 +135,7 @@ def discover_instances(ports: Optional[Sequence[int]] = None, *, host: str = DEF
 
     instances: List[LiveInstance] = []
     for port in collect_candidate_ports(ports, include_windows_process_scan=include_windows_process_scan):
-        snapshot = probe_control(host=host, port=port, connect_timeout=connect_timeout)
+        snapshot = probe_control(host=host, port=port, connect_timeout=connect_timeout, token=token, token_file=token_file)
         if snapshot is None:
             continue
         ui = snapshot if isinstance(snapshot, dict) else {"value": snapshot}
@@ -144,10 +145,12 @@ def discover_instances(ports: Optional[Sequence[int]] = None, *, host: str = DEF
     return instances
 
 
-def connect_first(ports: Optional[Sequence[int]] = None, *, host: str = DEFAULT_HOST, connect_timeout: float = 0.35, include_windows_process_scan: bool = True, **live_kwargs) -> "LiveVectorCraft":
+def connect_first(ports: Optional[Sequence[int]] = None, *, host: str = DEFAULT_HOST, connect_timeout: float = 0.35, include_windows_process_scan: bool = True, token: Optional[str] = None, token_file: Optional[Union[str, Path]] = None, **live_kwargs) -> "LiveVectorCraft":
     """Connect to the first healthy control instance, or raise ``NoInstanceError``."""
     searched = collect_candidate_ports(ports, include_windows_process_scan=include_windows_process_scan)
-    instances = discover_instances(ports=searched, host=host, connect_timeout=connect_timeout, include_windows_process_scan=False)
+    instances = discover_instances(ports=searched, host=host, connect_timeout=connect_timeout, include_windows_process_scan=False, token=token, token_file=token_file)
     if not instances:
         raise NoInstanceError(searched)
+    live_kwargs.setdefault("token", token)
+    live_kwargs.setdefault("token_file", token_file)
     return instances[0].connect(**live_kwargs)

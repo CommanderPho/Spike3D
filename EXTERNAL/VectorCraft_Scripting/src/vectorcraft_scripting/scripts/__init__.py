@@ -58,7 +58,7 @@ class PhoDibaPaperVectorCraftHelper:
 			'Artboard 3.pdf': Path(f'E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures/UneditedSources/Figure 3 - FRI Scatter/Inputs/{active_figure_export_folder_date}'),
 			'Artboard 4.pdf': Path(f'E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures/UneditedSources/Figure 4 - P_Short Scatter over Time/Inputs/{active_figure_export_folder_date}'),
 			'figS3_TimeBinDurationOnDecodingPerform.pdf': Path(f'E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures/UneditedSources/Figure S3 - Effect of Time Bin Duration on Decoding Performance/Inputs/{active_figure_export_folder_date}'),
-			'Figure S8 - Effect of Heuristic-filtering perTimeBin.pdf': Path(f'E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures/UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perEpoch/Inputs/{active_figure_export_folder_date}'),
+			'Figure S8 - Effect of Heuristic-filtering perTimeBin.pdf': Path(f'E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures/UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/Inputs/{active_figure_export_folder_date}'),
 			'Figure S9': Path(f'E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures/UneditedSources/Figure S9 - Effect of Heuristic-filtering P_Short Scatter over Time - PerEpoch/Inputs/{active_figure_export_folder_date}'),
 		}
 

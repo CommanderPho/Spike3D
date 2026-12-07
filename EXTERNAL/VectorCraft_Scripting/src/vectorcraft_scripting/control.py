@@ -3,23 +3,61 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
-from typing import Any, Dict, Mapping, Optional
+from pathlib import Path
+from typing import Any, Dict, Mapping, Optional, Union
 
 from .errors import ControlError
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_CONTROL_PORT = 7979
+ENV_CONTROL_TOKEN = "VECTORCRAFT_CONTROL_TOKEN"
+ENV_CONTROL_TOKEN_FILE = "VECTORCRAFT_CONTROL_TOKEN_FILE"
+DEFAULT_CONTROL_TOKEN_FILE = Path.home() / ".vectorcraft-control-token"
+
+
+def _read_token_file(path: Path) -> Optional[str]:
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8").strip()
+    return text or None
+
+
+def resolve_control_token(token: Optional[str] = None, token_file: Optional[Union[str, Path]] = None) -> Optional[str]:
+    """Resolve the control auth token: ``token`` → ``token_file`` → env token → env token file → ``~/.vectorcraft-control-token``."""
+    if token is not None:
+        stripped = str(token).strip()
+        if stripped:
+            return stripped
+    if token_file is not None:
+        text = _read_token_file(Path(token_file))
+        if text:
+            return text
+        # Explicit path that is missing/empty should not silently fall through to env/default.
+        return None
+    env_token = os.environ.get(ENV_CONTROL_TOKEN)
+    if env_token is not None:
+        stripped = env_token.strip()
+        if stripped:
+            return stripped
+    env_file = os.environ.get(ENV_CONTROL_TOKEN_FILE)
+    if env_file:
+        text = _read_token_file(Path(env_file))
+        if text:
+            return text
+    return _read_token_file(Path(DEFAULT_CONTROL_TOKEN_FILE))
 
 
 class ControlConnection:
     """One persistent loopback connection: one JSON request line → one reply line."""
 
-    def __init__(self, host: str = DEFAULT_HOST, port: int = DEFAULT_CONTROL_PORT, *, connect_timeout: float = 0.5, request_timeout: float = 60.0):
+    def __init__(self, host: str = DEFAULT_HOST, port: int = DEFAULT_CONTROL_PORT, *, connect_timeout: float = 0.5, request_timeout: float = 60.0, token: Optional[str] = None, token_file: Optional[Union[str, Path]] = None):
         self.host = host
         self.port = int(port)
         self.connect_timeout = connect_timeout
         self.request_timeout = request_timeout
+        self.token = resolve_control_token(token=token, token_file=token_file)
         self._sock: Optional[socket.socket] = None
         self._reader = None
         self._next_id = 1
@@ -32,6 +70,8 @@ class ControlConnection:
         sock.settimeout(self.request_timeout)
         self._sock = sock
         self._reader = sock.makefile("r", encoding="utf-8", newline="\n")
+        if self.token:
+            self.authenticate()
 
 
     @property
@@ -105,6 +145,17 @@ class ControlConnection:
         return reply.get("result")
 
 
+    def authenticate(self) -> Any:
+        """Send ``auth`` with the resolved control token (required by VectorCraft 0.25.1+)."""
+        if not self.token:
+            raise ControlError(
+                "control authentication required but no token resolved; set VECTORCRAFT_CONTROL_TOKEN, "
+                "VECTORCRAFT_CONTROL_TOKEN_FILE, or pass token=/token_file=",
+                method="auth",
+            )
+        return self.call("auth", {"token": self.token})
+
+
     def ui_inspect(self) -> Any:
         return self.call("ui.inspect", {})
 
@@ -120,10 +171,10 @@ class ControlConnection:
         return self.call("engine.commands", {})
 
 
-def probe_control(host: str = DEFAULT_HOST, port: int = DEFAULT_CONTROL_PORT, *, connect_timeout: float = 0.35) -> Optional[Any]:
+def probe_control(host: str = DEFAULT_HOST, port: int = DEFAULT_CONTROL_PORT, *, connect_timeout: float = 0.35, token: Optional[str] = None, token_file: Optional[Union[str, Path]] = None) -> Optional[Any]:
     """Return ``ui.inspect`` result if ``host:port`` speaks the control protocol, else ``None``."""
     try:
-        with ControlConnection(host=host, port=port, connect_timeout=connect_timeout) as conn:
+        with ControlConnection(host=host, port=port, connect_timeout=connect_timeout, token=token, token_file=token_file) as conn:
             return conn.ui_inspect()
     except (ControlError, OSError, TimeoutError):
         return None

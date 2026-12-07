@@ -61,7 +61,9 @@ class NoInstanceError(VectorCraftError):
         ports = ", ".join(str(p) for p in searched_ports) if searched_ports else "(none)"
         message = (
             "No VectorCraft control instance found. Start the app with "
-            f"`vectorcraft --control PORT` (default 7979). Searched ports: {ports}"
+            "`vectorcraft --control PORT --control-token-file PATH` (default port 7979; "
+            "VectorCraft 0.25.1+ requires auth). Set VECTORCRAFT_CONTROL_TOKEN or "
+            f"VECTORCRAFT_CONTROL_TOKEN_FILE for the client. Searched ports: {ports}"
         )
         super().__init__(message)
         self.searched_ports = list(searched_ports)
