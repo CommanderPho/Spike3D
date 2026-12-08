@@ -140,7 +140,7 @@ from vectorcraft_scripting import ObjectQuery, connect_first, discover_instances
 instances = discover_instances()
 print([(i.port, i.pid) for i in instances])
 
-live = connect_first()  # raises NoInstanceError if none
+live = connect_first()  # launches VectorCraft with --control if none found; pass launch_if_not_open=False to raise instead
 try:
     docs = live.list_documents()
     print([d.get("title") for d in docs])
@@ -152,7 +152,7 @@ finally:
     live.close()
 ```
 
-Discovery order: explicit ports → `VECTORCRAFT_CONTROL_PORT(S)` → `7979` → Windows listeners owned by `vectorcraft.exe`, each verified with `ui.inspect` (after control auth when a token is available).
+Discovery order: explicit ports → `VECTORCRAFT_CONTROL_PORT(S)` → `7979` → Windows listeners owned by `vectorcraft.exe`, each verified with `ui.inspect` (after control auth when a token is available). If none answer, `connect_first(launch_if_not_open=True)` (default) starts `vectorcraft.exe --control … --control-token-file …`, sets `VECTORCRAFT_CONTROL_PORT` / `VECTORCRAFT_CONTROL_TOKEN_FILE` in the current process, waits up to `launch_timeout` (default 45s), then connects.
 
 With `auto_reconnect=True` (default), idle peer closes (~5 minutes on the app side) are recovered automatically: the next RPC reconnects (re-authenticates) and retries once. Pass `auto_reconnect=False` (or call `live.reconnect()` yourself) for strict fail-fast behavior.
 
@@ -292,5 +292,5 @@ Caveats:
 ## Notes
 
 - Paths passed to `--in`, `--export`, and `file.place` are made absolute so Windows working-directory quirks do not matter.
-- Live control does not auto-launch the GUI; start VectorCraft with `--control` first.
+- `connect_first()` auto-launches the GUI with `--control` when no healthy instance is found (`launch_if_not_open=False` restores raise-only). `discover_instances()` remains probe-only.
 - MCP stdio is not wrapped; use the CLI batch path or the live TCP client above.

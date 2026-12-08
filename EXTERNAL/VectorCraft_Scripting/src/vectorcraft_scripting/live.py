@@ -142,7 +142,10 @@ class LiveVectorCraft:
 
     def assert_active_document(self, expected: str) -> Dict[str, Any]:
         """Fail unless the active tab is ``expected`` (``file.info`` title, on-disk filename, or either stem)."""
-        info, title, raw_path = self._active_document_identity()
+        try:
+            info, title, raw_path = self._active_document_identity()
+        except ControlError as exc:
+            raise AssertionError(f"no document open; expected {expected!r}") from exc
         assert self._document_matches_name(expected, title=title, path=raw_path), (
             f"active document is {title!r} (path={Path(raw_path).name!r}), expected {expected!r} — activate the right tab first (live.list_documents())"
         )
@@ -151,9 +154,13 @@ class LiveVectorCraft:
 
     def select_document(self, name: str) -> Dict[str, Any]:
         """Activate the open tab matching ``name`` (title, filename, or stem). No-op if it is already active."""
-        info, title, raw_path = self._active_document_identity()
-        if self._document_matches_name(name, title=title, path=raw_path):
-            return info
+        try:
+            info, title, raw_path = self._active_document_identity()
+            if self._document_matches_name(name, title=title, path=raw_path):
+                return info
+        except ControlError:
+            # Empty session (e.g. fresh auto-launch): no active tab to compare against.
+            pass
 
         documents = self.list_documents()
         matches = [d for d in documents if self._document_matches_name(name, title=str(d.get('title') or ''), path=str(d.get('path') or ''))]
