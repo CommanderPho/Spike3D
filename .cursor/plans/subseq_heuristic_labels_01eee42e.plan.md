@@ -1,13 +1,13 @@
 ---
 name: Subseq heuristic labels
-overview: Gate tiny per-decoder subsequence heuristic debug labels behind `subseq_heuristic_enable_debug_labels=False`, formatting them like OverlayLabelsPlotData (`name: value`, precision=3, multiline) and placing them in the white gutter above each of the 4 1D posteriors.
+overview: "Gate tiny per-decoder subsequence heuristic debug labels behind `subseq_heuristic_enable_debug_labels=False`, formatting them like OverlayLabelsPlotData (`name: value`, precision=3, multiline) and placing them in the white gutter above each of the 4 1D posteriors."
 todos:
   - id: label-lookup
     content: Add subseq_heuristic_enable_debug_labels=False + build label lookup from ripple_subsequences_df (keep when pink strips disabled)
-    status: pending
+    status: completed
   - id: draw-labels
     content: Add annotate helper using OverlayLabels-style formatting; call above each of the 4 ax_post rows when flag True
-    status: pending
+    status: completed
 isProject: false
 ---
 
