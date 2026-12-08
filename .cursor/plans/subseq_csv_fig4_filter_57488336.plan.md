@@ -4,13 +4,13 @@ overview: Load local-batch `PBE_epochs_from_subsequences_df` CSVs from `K:/scrat
 todos:
   - id: helper-load-mask
     content: Add AcrossSessionHelpers load + interval-overlap mask helpers for PBE_epochs_from_subsequences_df CSVs (Apogee parse fallback)
-    status: in_progress
+    status: completed
   - id: notebook-wire
     content: Add archive-notebook cells to load CSVs, attach mask column, register is_in_passing_heuristic_subsequence on additional_filter_predicates / df_filter
-    status: pending
+    status: completed
   - id: fig4-use
     content: Wire predicate into Figure 4 / S8-style configs (checkbox + optional hard constraint or overlay panel)
-    status: pending
+    status: completed
 isProject: false
 ---
 
