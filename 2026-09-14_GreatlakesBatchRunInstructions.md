@@ -15,7 +15,7 @@ git pull
 ./scripts/unix/repos_pull_changes.sh
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy
 
-ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-29 --computer GL --tbin 0.075 --phases 2 --shuffles 300
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-11-29 --computer GL --tbin 0.075 --phases 2 --shuffles 300
 
 ```
 
@@ -26,7 +26,7 @@ deactivate
 source /home/halechr/repos/Spike3D/.venv/bin/activate
 export SPIKE3D_REPO_ROOT='/home/halechr/repos'
 ./scripts/unix/repos_pull_changes.sh
-ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-27 --computer Lab --tbin 0.075 --phases 12
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-11-27 --computer Lab --tbin 0.075 --phases 12
 
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy
 ```
