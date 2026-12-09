@@ -13092,8 +13092,8 @@ wheels = [
 
 [[package]]
 name = "phoglobushelpers"
-version = "0.3.0"
-source = { git = "https://github.com/CommanderPho/PhoGlobusHelpers.git#618440862ea084948c8a6b93bb9427eb358d1c3b" }
+version = "0.3.1"
+source = { editable = "C:/Users/pho/repos/PhoGlobusHelpers" }
 dependencies = [
     { name = "attrs" },
     { name = "globus-cli" },
@@ -13111,6 +13111,37 @@ dependencies = [
     { name = "watchdog" },
     { name = "wheel" },
     { name = "win32-setctime" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "attrs", specifier = ">=22.1.0,<23" },
+    { name = "fair-research-login", marker = "extra == 'fuse'", specifier = ">=0.3.0,<0.4" },
+    { name = "fusepy", marker = "extra == 'fuse'", specifier = ">=3.0.1" },
+    { name = "globus-cli", specifier = ">=3.13.0,<4" },
+    { name = "globus-compute-sdk", marker = "extra == 'compute'", specifier = ">=2.29.0" },
+    { name = "globus-jupyterlab", marker = "extra == 'jupyterlab'", specifier = ">=1.0.0b10,<2" },
+    { name = "globus-sdk", specifier = ">=3.46.0,<4" },
+    { name = "google-api-python-client", specifier = ">=2.98.0,<3" },
+    { name = "google-auth-httplib2", specifier = ">=0.1.0,<0.2" },
+    { name = "google-auth-oauthlib", specifier = ">=1.0.0,<2" },
+    { name = "ipykernel", specifier = ">=6.23.1,<7" },
+    { name = "ipython", specifier = ">=8.11.0,<9" },
+    { name = "ipywidgets", specifier = ">=8.1.9" },
+    { name = "pandas", specifier = ">=1.5.1,<2" },
+    { name = "phoglobushelpers", extras = ["compute", "fuse", "qt", "jupyterlab"], marker = "extra == 'all'" },
+    { name = "pyside6", marker = "extra == 'qt'", specifier = ">=6.10.3" },
+    { name = "tzdata", specifier = ">=2024.1" },
+    { name = "watchdog", specifier = ">=4.0.1,<6" },
+    { name = "wheel", specifier = ">=0.38.4" },
+    { name = "win32-setctime", specifier = ">=1.2.0" },
+]
+provides-extras = ["compute", "fuse", "qt", "jupyterlab", "all"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "setuptools", specifier = ">=67.6.0,<68" },
+    { name = "wheel", specifier = ">=0.38.4" },
 ]
 
 [[package]]
@@ -25444,7 +25475,7 @@ requires-dist = [
     { name = "pathos", specifier = ">=0.2.9,<0.3" },
     { name = "pdf2image", specifier = ">=1.17.0,<2" },
     { name = "perspective-python", specifier = ">=2.5.1,<3" },
-    { name = "phoglobushelpers", git = "https://github.com/CommanderPho/PhoGlobusHelpers.git" },
+    { name = "phoglobushelpers", editable = "C:/Users/pho/repos/PhoGlobusHelpers" },
     { name = "pillow", specifier = ">=9.4.0,<10" },
     { name = "pip", specifier = "~=24.0" },
     { name = "plotly", specifier = ">=5.24.1,<6" },

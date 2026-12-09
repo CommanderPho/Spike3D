@@ -266,7 +266,7 @@ neuropy = { path = "../NeuroPy", editable=true }
 maxlikespy = { git = "https://github.com/CommanderPho/maxlikespy" }
 replayswitchinghmm = { path = "../ReplaySwitchingHMM" }
 spyglass = {path = "../spyglass", editable=true}
-phoglobushelpers = { git = "https://github.com/CommanderPho/PhoGlobusHelpers.git" }
+phoglobushelpers = { path = "C:/Users/pho/repos/PhoGlobusHelpers", editable = true }
 
 
 [tool.poetry.dependencies]

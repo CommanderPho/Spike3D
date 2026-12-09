@@ -110,7 +110,7 @@ _time_checkpoint('IMPORTS: pythonScriptTemplating')
 
 from pyphoplacecellanalysis.General.Batch.BatchJobCompletion.UserCompletionHelpers.batch_user_completion_helpers import MAIN_get_template_string
 from pyphoplacecellanalysis.General.Batch.BatchJobCompletion.UserCompletionHelpers.batch_user_completion_helpers import export_rank_order_results_completion_function, figures_rank_order_results_completion_function, determine_session_t_delta_completion_function, perform_sweep_decoding_time_bin_sizes_marginals_dfs_completion_function, compute_and_export_decoders_epochs_decoding_and_evaluation_dfs_completion_function, compute_and_export_session_epoch_score_shuffles_completion_function, compute_and_export_session_instantaneous_spike_rates_completion_function, compute_and_export_session_extended_placefield_peak_information_completion_function, backup_previous_session_files_completion_function, compute_and_export_session_trial_by_trial_performance_completion_function, save_custom_session_files_completion_function, compute_and_export_cell_first_spikes_characteristics_completion_function, figures_plot_cell_first_spikes_characteristics_completion_function
-from pyphoplacecellanalysis.General.Batch.BatchJobCompletion.UserCompletionHelpers.batch_user_completion_helpers import kdiba_session_post_fixup_completion_function, generalized_decode_epochs_dict_and_export_results_completion_function, export_decoded_variables_evaluation_completion_function, compute_and_export_kdiba_train_test_position_error_completion_function, figures_plot_generalized_decode_epochs_dict_and_export_results_completion_function, figures_export_laps_correct_decoder_side_by_side_completion_function, figures_export_continuous_4decoder_rasters_and_context_completion_function, figures_export_pbe_4decoder_pseudo2D_concat_completion_function, figures_export_2d_position_over_time_completion_function, compute_and_export_pbe_flickering_completion_function
+from pyphoplacecellanalysis.General.Batch.BatchJobCompletion.UserCompletionHelpers.batch_user_completion_helpers import kdiba_session_post_fixup_completion_function, generalized_decode_epochs_dict_and_export_results_completion_function, export_decoded_variables_evaluation_completion_function, compute_and_export_kdiba_train_test_position_error_completion_function, figures_plot_generalized_decode_epochs_dict_and_export_results_completion_function, figures_export_laps_correct_decoder_side_by_side_completion_function, figures_export_continuous_4decoder_rasters_and_context_completion_function, figures_export_pbe_4decoder_pseudo2D_concat_completion_function, figures_export_2d_position_over_time_completion_function, compute_and_export_pbe_flickering_completion_function, globus_transfer_registered_outputs_completion_function
 _time_checkpoint('IMPORTS: batch_user_completion_helpers')
 
 # ==================================================================================================================================================================================================================================================================================== #
@@ -176,9 +176,13 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-27 --compute
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-09 --computer GL --tbin 0.025 --phases 2
 # also: python scripts/repos_pull_changes.py
 
+## Post-complete async Globus Scratch→Apogee for this-run collected_outputs (opt-in; add --globus-include-session-files for session pickles/h5):
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-09 --computer GL --tbin 0.025 --phases 2 --globus-transfer
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-09 --computer GL --tbin 0.025 --phases 2 --globus-transfer --globus-include-session-files
+
 """
 
-# --date / --computer set BATCH_DATE_TO_USE; --tbin / --phases / --shuffles / --only / --git-pull used later
+# --date / --computer set BATCH_DATE_TO_USE; --tbin / --phases / --shuffles / --only / --git-pull / --globus-transfer used later
 # e.g. ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --computer Apogee
 _cli_parser = argparse.ArgumentParser(add_help=False)
 _cli_parser.add_argument('--date', type=str, default=datetime.now().strftime('%Y-%m-%d'), help='Batch day date YYYY-MM-DD used in BATCH_DATE_TO_USE. Default: today')
@@ -190,14 +194,20 @@ _cli_parser.add_argument('--only', type=str, default=None, help='Optional target
 _cli_parser.add_argument('--status', action='store_true', help='Early exit (before heavy imports): print + run newest matching submit_phase_chains_*.sh --status (Slurm only).')
 _cli_parser.add_argument('--cancel', action='store_true', help='Early exit (before heavy imports): print + run newest matching submit_phase_chains_*.sh --cancel (Slurm only).')
 _cli_parser.add_argument('--git-pull', action='store_true', help='Before heavy imports: git pull NeuroPy/pyPhoCoreHelpers/pyPhoPlaceCellAnalysis/Spike3D (cross-platform repos_pull_changes). Honored early near top of this script.')
+_cli_parser.add_argument('--globus-transfer', action='store_true', help='Enable post-complete async Globus Scratch→Apogee for this-run collected_outputs files (via PhoGlobusHelpers).')
+_cli_parser.add_argument('--globus-include-session-files', action='store_true', help='With Globus transfer: also include session-folder pickles/h5. Auto-enables --globus-transfer if omitted.')
 _cli_args, _ = _cli_parser.parse_known_args()
 if bool(_cli_args.status) and bool(_cli_args.cancel):
     raise SystemExit('ERROR: --status and --cancel are mutually exclusive.')
+_enable_globus_transfer: bool = bool(_cli_args.globus_transfer) or bool(_cli_args.globus_include_session_files)
+_globus_include_session_files: bool = bool(_cli_args.globus_include_session_files)
+if bool(_cli_args.globus_include_session_files) and (not bool(_cli_args.globus_transfer)):
+    print('cli --globus-include-session-files: auto-enabling --globus-transfer')
 
 BATCH_DAY_DATE: str = _cli_args.date
 BATCH_DATE_TO_USE = f'{BATCH_DAY_DATE}_{_cli_args.computer}' # used for filenames throught the notebook
 _batch_host_suffix: str = BATCH_DATE_TO_USE[len(BATCH_DAY_DATE):] if BATCH_DATE_TO_USE.startswith(BATCH_DAY_DATE) else f'_{BATCH_DATE_TO_USE}'
-print(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --git-pull={bool(_cli_args.git_pull)} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
+print(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --git-pull={bool(_cli_args.git_pull)} --globus-transfer={_enable_globus_transfer} --globus-include-session-files={_globus_include_session_files} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
 
 # ==================================================================================================================== #
 # GL Turbo->Scratch workaround (set FORCE_SCRATCH_WRITES=False / comment out when Turbo is R/W again)                   #
@@ -273,10 +283,12 @@ phase_any_run_custom_user_completion_functions_dict_dict = {
         'compute_and_export_pbe_flickering_completion_function': compute_and_export_pbe_flickering_completion_function, # `(pbe_flickering_df)` / `(pbe_flickering_bouts_df)` CSVs
         # 'figures_plot_generalized_decode_epochs_dict_and_export_results_completion_function': figures_plot_generalized_decode_epochs_dict_and_export_results_completion_function, # PBE/ripple decoded posterior images (`_display_decoded_trackID_weighted_position_posterior_withMultiColorOverlay` at the active tbin); must follow `generalized_decode_epochs_dict_and_export_results_completion_function` so the decoded epochs are at the right tbin
         # 'save_custom_session_files_completion_function': save_custom_session_files_completion_function, # global pickle only (enable_save_pipeline_pkl=False, enable_save_h5=False below)
+        'globus_transfer_registered_outputs_completion_function': globus_transfer_registered_outputs_completion_function, # LAST: opt-in via --globus-transfer (async Scratch→Apogee)
     },
     ProcessingScriptPhases.figure_run: {
         # 'kdiba_session_post_fixup_completion_function': kdiba_session_post_fixup_completion_function,
         'figures_plot_generalized_decode_epochs_dict_and_export_results_completion_function': figures_plot_generalized_decode_epochs_dict_and_export_results_completion_function, # PBE/ripple decoded posterior images (`_display_decoded_trackID_weighted_position_posterior_withMultiColorOverlay` at the active tbin); must follow `generalized_decode_epochs_dict_and_export_results_completion_function` so the decoded epochs are at the right tbin
+        'globus_transfer_registered_outputs_completion_function': globus_transfer_registered_outputs_completion_function, # LAST: opt-in via --globus-transfer (async Scratch→Apogee)
     },
 }
 # --only recipes: applied later as a non-destructive overlay (default phase dict above stays the source of truth for normal runs).
@@ -519,6 +531,17 @@ if _only_key is not None:
         phase_any_run_custom_user_completion_functions_dict_dict[_phase] = dict(_recipe_completion_functions_dict)
     ## END for _phase in phases_to_generate...
 
+    # Keep Globus transfer last when --globus-transfer is set (recipes replace the phase dicts above).
+    if _enable_globus_transfer:
+        for _phase in phases_to_generate:
+            phase_any_run_custom_user_completion_functions_dict_dict[_phase] = {
+                **phase_any_run_custom_user_completion_functions_dict_dict[_phase],
+                'globus_transfer_registered_outputs_completion_function': globus_transfer_registered_outputs_completion_function,
+            }
+        ## END for _phase in phases_to_generate...
+        print(f'cli --only + --globus-transfer: appended globus_transfer_registered_outputs_completion_function last')
+    ## END if _enable_globus_transfer...
+
     custom_phase_extended_computations_include_includelist = list(_only_recipe['extended_computations_include_includelist'])
     extra_extended_computations_include_includelist = list(_only_recipe.get('extra_extended_computations_include_includelist', []))
     print(f'cli --only={_only_key!r}: {_only_recipe["description"]}')
@@ -604,6 +627,14 @@ base_job_suffix = f"_withNormalComputedReplays-qclu_1246789-frateThresh_2.0"
 
 # Shared batch_session_completion_handler_kwargs (track-body variant sets this; default empty):
 shared_batch_session_completion_handler_kwargs: Dict = {}
+if _enable_globus_transfer:
+    shared_batch_session_completion_handler_kwargs = {
+        **shared_batch_session_completion_handler_kwargs,
+        'enable_post_complete_globus_transfer': True,
+        'globus_include_session_files': _globus_include_session_files,
+    }
+    print(f'cli --globus-transfer: enable_post_complete_globus_transfer=True globus_include_session_files={_globus_include_session_files}')
+## END if _enable_globus_transfer...
 
 # ==================================================================================================================== #
 # Common:                                                                                                              #
