@@ -6,7 +6,7 @@
 #   ipython ProcessBatchOutputs_Bapun_Batch.ipy -- --date 2026-11-27 --computer GL --tbin 0.050 --phases 12
 #   ipython ProcessBatchOutputs_Bapun_Batch.ipy -- --date 2026-11-27 --computer GL --tbin 0.050 --phases 123
 #   ipython ProcessBatchOutputs_Bapun_Batch.ipy -- --date 2026-11-27 --computer GL --only export_bapun_train_test
-#   ipython ProcessBatchOutputs_Bapun_Batch.ipy -- --date 2026-11-27 --computer GL --tbin 0.050 --phases 12 --status
+#   ipython ProcessBatchOutputs_Bapun_Batch.ipy -- --date 2026-11-27 --computer GL --tbin 0.050 --status
 #   ipython ProcessBatchOutputs_Bapun_Batch.ipy -- --date 2026-11-27 --computer Lab --phases 12
 #
 import os
@@ -41,6 +41,37 @@ def _print_timing_summary() -> None:
     ## END for label, elapsed in sorted(_timing_log, key=lambda x: -x[1])...
 
 _time_checkpoint('IMPORTS: stdlib+numpy/pandas')
+
+# --status / --cancel before heavy imports (same UX as qclus batch; avoids ~80s import tax).
+_early_cli_parser = argparse.ArgumentParser(add_help=False)
+_early_cli_parser.add_argument('--status', action='store_true')
+_early_cli_parser.add_argument('--cancel', action='store_true')
+_early_cli_parser.add_argument('--date', type=str, default=datetime.now().strftime('%Y-%m-%d'))
+_early_cli_parser.add_argument('--computer', type=str, default='GL', choices=['Apogee', 'GL', 'Lab', 'rMBP'])
+_early_cli_parser.add_argument('--tbin', type=str, default='0.050')
+_early_cli_args, _ = _early_cli_parser.parse_known_args()
+if bool(_early_cli_args.status) and bool(_early_cli_args.cancel):
+    print('ERROR: --status and --cancel are mutually exclusive.')
+    raise SystemExit(1)
+if bool(_early_cli_args.status) or bool(_early_cli_args.cancel):
+    from pyphoplacecellanalysis.General.Batch.chained_submit_cli import (  # noqa: E402
+        ipython_friendly_exit,
+        parse_tbin_ms_token,
+        resolve_default_scripts_output_path,
+        run_matching_chained_submit_mode,
+    )
+    _early_mode: str = 'status' if bool(_early_cli_args.status) else 'cancel'
+    _early_batch_date: str = f'{_early_cli_args.date}_Bapun_{_early_cli_args.computer}'
+    _early_host_suffix: str = f'_Bapun_{_early_cli_args.computer}'
+    _early_tbin_ms: int = parse_tbin_ms_token(_early_cli_args.tbin, default_s=0.050)
+    _early_job_suffix: str = f'_bapun_q1246789_fr_1_tbin_{_early_tbin_ms}ms'
+    _early_scripts_output_path: Path = resolve_default_scripts_output_path()
+    print(f'cli --{_early_mode}: looking up chained submit under {_early_scripts_output_path} (host_suffix={_early_host_suffix!r}, job_suffix={_early_job_suffix!r}, batch_date_to_use={_early_batch_date!r})')
+    run_matching_chained_submit_mode(_early_scripts_output_path, host_suffix=_early_host_suffix, job_suffix=_early_job_suffix, mode=_early_mode, batch_date_to_use=_early_batch_date, execution_backend='slurm')  # type: ignore[arg-type]
+    _time_checkpoint(f'early:chained_{_early_mode}')
+    _print_timing_summary()
+    ipython_friendly_exit(0)
+## END if bool(_early_cli_args.status) or bool(_early_cli_args.cancel)...
 
 os.environ.setdefault('MPLBACKEND', 'Agg')
 if hasattr(os, 'getuid'):
@@ -445,12 +476,13 @@ print(f'base_job_suffix: "{base_job_suffix}"')
 print(f'phases_to_generate: {[p.name for p in phases_to_generate]}')
 
 if bool(_cli_args.status) or bool(_cli_args.cancel):
+    from pyphoplacecellanalysis.General.Batch.chained_submit_cli import ipython_friendly_exit  # noqa: E402
     _chain_mode: str = 'status' if bool(_cli_args.status) else 'cancel'
     _phase_chain_backend: str = 'powershell' if batch_execution_target == 'windows' else ('bash' if batch_execution_target == 'linux_standalone' else 'slurm')
-    print(f'cli --{_chain_mode}: looking up chained submit under {scripts_output_path} (host_suffix={_batch_host_suffix!r}, job_suffix={base_job_suffix!r}, batch_date_to_use={BATCH_DATE_TO_USE!r})')
+    print(f'cli --{_chain_mode} (late fallback): looking up chained submit under {scripts_output_path} (host_suffix={_batch_host_suffix!r}, job_suffix={base_job_suffix!r}, batch_date_to_use={BATCH_DATE_TO_USE!r})')
     run_matching_chained_submit_mode(scripts_output_path, host_suffix=_batch_host_suffix, job_suffix=base_job_suffix, mode=_chain_mode, batch_date_to_use=BATCH_DATE_TO_USE, execution_backend=_phase_chain_backend)  # type: ignore[arg-type]
     _print_timing_summary()
-    raise SystemExit(0)
+    ipython_friendly_exit(0)
 
 # ==================================================================================================================== #
 # BEGIN MAIN SCRIPT BODY                                                                                               #

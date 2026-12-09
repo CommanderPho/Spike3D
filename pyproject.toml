@@ -1,6 +1,6 @@
 [project]
 name = "spike3d"
-version = "0.4.4"
+version = "0.4.5"
 description = "Primary 3D Analysis Package"
 authors = [{ name = "Pho Hale", email = "halechr@umich.edu" }]
 requires-python = ">=3.9,<3.12"
@@ -192,6 +192,7 @@ dependencies = [
     "weave>=0.52.17",
     "diptest>=0.12.0",
     "figure-scale>=0.1.0",
+    "phoglobushelpers",
 ]
 
 [project.scripts]
@@ -265,6 +266,7 @@ neuropy = { path = "../NeuroPy", editable=true }
 maxlikespy = { git = "https://github.com/CommanderPho/maxlikespy" }
 replayswitchinghmm = { path = "../ReplaySwitchingHMM" }
 spyglass = {path = "../spyglass", editable=true}
+phoglobushelpers = { git = "https://github.com/CommanderPho/PhoGlobusHelpers.git" }
 
 
 [tool.poetry.dependencies]

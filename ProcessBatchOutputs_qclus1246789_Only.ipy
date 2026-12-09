@@ -39,12 +39,19 @@ def _print_timing_summary() -> None:
 
 _time_checkpoint('IMPORTS: stdlib+numpy/pandas/tables')
 
-# Optional --git-pull before heavy imports so this process sees updated sibling-repo sources
-# (cross-platform equiv of scripts/unix/repos_pull_changes.sh).
-_early_git_parser = argparse.ArgumentParser(add_help=False)
-_early_git_parser.add_argument('--git-pull', action='store_true', help='Before imports: git pull NeuroPy/pyPhoCoreHelpers/pyPhoPlaceCellAnalysis/Spike3D under SPIKE3D_REPO_ROOT (or derived workenv parent).')
-_early_git_args, _ = _early_git_parser.parse_known_args()
-if bool(_early_git_args.git_pull):
+# Optional --git-pull / --status / --cancel before heavy imports (status/cancel must not pay ~80s import tax).
+_early_cli_parser = argparse.ArgumentParser(add_help=False)
+_early_cli_parser.add_argument('--git-pull', action='store_true', help='Before imports: git pull NeuroPy/pyPhoCoreHelpers/pyPhoPlaceCellAnalysis/Spike3D under SPIKE3D_REPO_ROOT (or derived workenv parent).')
+_early_cli_parser.add_argument('--status', action='store_true', help='Before heavy imports: find newest matching submit_phase_chains_*.sh and run --status (Slurm).')
+_early_cli_parser.add_argument('--cancel', action='store_true', help='Before heavy imports: find newest matching submit_phase_chains_*.sh and run --cancel (Slurm).')
+_early_cli_parser.add_argument('--date', type=str, default=datetime.now().strftime('%Y-%m-%d'))
+_early_cli_parser.add_argument('--computer', type=str, default='GL', choices=['Apogee', 'GL', 'Lab', 'rMBP'])
+_early_cli_parser.add_argument('--tbin', type=str, default='0.025')
+_early_cli_args, _ = _early_cli_parser.parse_known_args()
+if bool(_early_cli_args.status) and bool(_early_cli_args.cancel):
+    print('ERROR: --status and --cancel are mutually exclusive.')
+    raise SystemExit(1)
+if bool(_early_cli_args.git_pull):
     _spike3d_dir = Path(__file__).resolve().parent if ('__file__' in globals()) else Path.cwd().resolve()
     _helpers_dir = _spike3d_dir.joinpath('scripts', 'helpers')
     if str(_helpers_dir) not in sys.path:
@@ -53,6 +60,27 @@ if bool(_early_git_args.git_pull):
     print('cli --git-pull: pulling sibling repos before heavy imports...')
     GitHelpers.pull_sibling_repos()
     _time_checkpoint('git-pull:sibling_repos')
+## END if bool(_early_cli_args.git_pull)...
+if bool(_early_cli_args.status) or bool(_early_cli_args.cancel):
+    # Stdlib-only helper: print + run the same bash '...sh' --status/--cancel line as post-generate copy-paste.
+    from pyphoplacecellanalysis.General.Batch.chained_submit_cli import (  # noqa: E402
+        ipython_friendly_exit,
+        parse_tbin_ms_token,
+        resolve_default_scripts_output_path,
+        run_matching_chained_submit_mode,
+    )
+    _early_mode: str = 'status' if bool(_early_cli_args.status) else 'cancel'
+    _early_batch_date: str = f'{_early_cli_args.date}_{_early_cli_args.computer}'
+    _early_host_suffix: str = f'_{_early_cli_args.computer}'
+    _early_tbin_ms: int = parse_tbin_ms_token(_early_cli_args.tbin, default_s=0.025)
+    _early_job_suffix: str = f'_withNormalComputedReplays-qclu_1246789-frateThresh_2.0_tbin_{_early_tbin_ms}ms'
+    _early_scripts_output_path: Path = resolve_default_scripts_output_path()
+    print(f'cli --{_early_mode}: looking up chained submit under {_early_scripts_output_path} (host_suffix={_early_host_suffix!r}, job_suffix={_early_job_suffix!r}, batch_date_to_use={_early_batch_date!r})')
+    run_matching_chained_submit_mode(_early_scripts_output_path, host_suffix=_early_host_suffix, job_suffix=_early_job_suffix, mode=_early_mode, batch_date_to_use=_early_batch_date, execution_backend='slurm')  # type: ignore[arg-type]
+    _time_checkpoint(f'early:chained_{_early_mode}')
+    _print_timing_summary()
+    ipython_friendly_exit(0)  # avoid IPython SystemExit: 0 traceback/UserWarning
+## END if bool(_early_cli_args.status) or bool(_early_cli_args.cancel)...
 
 os.environ.setdefault('MPLBACKEND', 'Agg')
 if hasattr(os, 'getuid'):
@@ -138,10 +166,11 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-26 --compute
 # follow-up across-session merge + combined tables (writes across_session_result_long_short_recomputed_inst_firing_rate_{DATE}_1000.0.pkl + neuron_replay_stats_table.csv):
 # python PostBatchCopyResults.py --run-copy-sess-inst-fr --data-root /scratch/kdiba_root/kdiba99/halechr/Data --batch-day-date 2026-11-26 --host-tag GL --result-date 2026-11-26 --tbin 0.025 --execute
 
-## Status / cancel of a previously generated Slurm chain (no regenerate/submit; finds newest matching submit_phase_chains_*.sh):
-ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-27 --computer GL --tbin 0.075 --phases 12 --status
-ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-27 --computer GL --tbin 0.075 --phases 12 --cancel
+## Status / cancel of a previously generated Slurm chain (early exit before heavy imports; prints + runs the copy-paste bash line):
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-27 --computer GL --tbin 0.075 --status
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-27 --computer GL --tbin 0.075 --cancel
 # matches scripts_output_path/submit_phase_chains_*_{computer}_{job_suffix_with_tbin}.sh via sibling .json batch_date_to_use when possible
+# equivalent to: bash '.../submit_phase_chains_<stamp>.sh' --status
 
 ## Optional sibling-repo git pull (cross-platform; replaces ./scripts/unix/repos_pull_changes.sh before this run):
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-09 --computer GL --tbin 0.025 --phases 2
@@ -158,8 +187,8 @@ _cli_parser.add_argument('--tbin', type=str, default='0.025', help='Decoding tim
 _cli_parser.add_argument('--phases', type=str, default='2', help='Phase digits to generate: 0=clean, 1=continued, 2=final, 3=figure. Default: 2')
 _cli_parser.add_argument('--shuffles', type=int, default=64, help='num_shuffles for rank-order / epoch-score shuffles. Default: 64')
 _cli_parser.add_argument('--only', type=str, default=None, help='Optional targeted-export recipe overlay (does not permanently change default phase dicts). Recipes: export_decoded_posteriors_h5; export_decoded_variables_evaluation; figures_export_laps_correct_decoder_side_by_side; figures_export_continuous_4decoder_rasters_and_context; figures_export_pbe_4decoder_pseudo2D_concat; figures_export_2d_position_over_time; export_train_test_pos_err; export_paper_fig2_fig3 (aliases: export_fig2_fig3, paper_fig2_fig3, ..._completion_function). Forces final_run + recipe completion function(s) with recipe-specific prereq computations. Local loadedSessPickle is never rewritten; global -tbin pickle may be updated IF_CHANGED.')
-_cli_parser.add_argument('--status', action='store_true', help='Do not generate/submit: find newest matching submit_phase_chains_*.sh for this --computer/--tbin/--date and run it with --status (Slurm only).')
-_cli_parser.add_argument('--cancel', action='store_true', help='Do not generate/submit: find newest matching submit_phase_chains_*.sh for this --computer/--tbin/--date and run it with --cancel (Slurm only).')
+_cli_parser.add_argument('--status', action='store_true', help='Early exit (before heavy imports): print + run newest matching submit_phase_chains_*.sh --status (Slurm only).')
+_cli_parser.add_argument('--cancel', action='store_true', help='Early exit (before heavy imports): print + run newest matching submit_phase_chains_*.sh --cancel (Slurm only).')
 _cli_parser.add_argument('--git-pull', action='store_true', help='Before heavy imports: git pull NeuroPy/pyPhoCoreHelpers/pyPhoPlaceCellAnalysis/Spike3D (cross-platform repos_pull_changes). Honored early near top of this script.')
 _cli_args, _ = _cli_parser.parse_known_args()
 if bool(_cli_args.status) and bool(_cli_args.cancel):
@@ -732,14 +761,16 @@ if _only_recipe is not None:
 print(f'base_job_suffix: "{base_job_suffix}"')
 print(f'phases_to_generate: {[p.name for p in phases_to_generate]}')
 
-# --status / --cancel: forward to newest matching chained submit script (no regenerate / no submit)
+# --status / --cancel normally exit in the early-cli block above (before heavy imports).
+# This late path is a fallback if early exit was skipped (should be unreachable when flags are set).
 if bool(_cli_args.status) or bool(_cli_args.cancel):
+    from pyphoplacecellanalysis.General.Batch.chained_submit_cli import ipython_friendly_exit  # noqa: E402
     _chain_mode: str = 'status' if bool(_cli_args.status) else 'cancel'
     _phase_chain_backend: str = 'powershell' if batch_execution_target == 'windows' else ('bash' if batch_execution_target == 'linux_standalone' else 'slurm')
-    print(f'cli --{_chain_mode}: looking up chained submit under {scripts_output_path} (host_suffix={_batch_host_suffix!r}, job_suffix={base_job_suffix!r}, batch_date_to_use={BATCH_DATE_TO_USE!r})')
+    print(f'cli --{_chain_mode} (late fallback): looking up chained submit under {scripts_output_path} (host_suffix={_batch_host_suffix!r}, job_suffix={base_job_suffix!r}, batch_date_to_use={BATCH_DATE_TO_USE!r})')
     run_matching_chained_submit_mode(scripts_output_path, host_suffix=_batch_host_suffix, job_suffix=base_job_suffix, mode=_chain_mode, batch_date_to_use=BATCH_DATE_TO_USE, execution_backend=_phase_chain_backend)  # type: ignore[arg-type]
     _print_timing_summary()
-    raise SystemExit(0)
+    ipython_friendly_exit(0)
 
 # END ________________________________________________________________________________________________________________ #
 
