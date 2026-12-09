@@ -1,12 +1,57 @@
 import os
+import subprocess
 from pathlib import Path
 import platform
 import shutil
+from typing import List, Optional, Tuple, Union
 
 
 class GitHelpers:
     """docstring for GitHelpers."""
-    
+
+    DEFAULT_SIBLING_REPO_NAMES: List[str] = ["NeuroPy", "pyPhoCoreHelpers", "pyPhoPlaceCellAnalysis", "Spike3D"]
+
+
+    @classmethod
+    def resolve_workenv_root(cls, workenv_root: Optional[Union[str, Path]] = None) -> Path:
+        """Resolve Spike3DWorkEnv / SPIKE3D_REPO_ROOT (parent of Spike3D + sibling repos)."""
+        if workenv_root is not None:
+            return Path(workenv_root).expanduser().resolve()
+        if 'SPIKE3D_REPO_ROOT' in os.environ:
+            return Path(os.environ['SPIKE3D_REPO_ROOT']).expanduser().resolve()
+        # scripts/helpers/git_helpers.py -> helpers -> scripts -> Spike3D -> workenv parent
+        return Path(__file__).resolve().parents[3]
+
+
+    @classmethod
+    def pull_sibling_repos(cls, workenv_root: Optional[Union[str, Path]] = None, repo_names: Optional[List[str]] = None, check: bool = False) -> List[Tuple[str, int]]:
+        """Cross-platform equivalent of `scripts/unix/repos_pull_changes.sh`: `git pull` each sibling repo under the workenv root.
+
+        Usage:
+            from scripts.helpers.git_helpers import GitHelpers
+            GitHelpers.pull_sibling_repos()
+        """
+        parent_dir: Path = cls.resolve_workenv_root(workenv_root=workenv_root)
+        if repo_names is None:
+            repo_names = list(cls.DEFAULT_SIBLING_REPO_NAMES)
+        print(f'git pull sibling repos under workenv_root={parent_dir}')
+        results: List[Tuple[str, int]] = []
+        for repo_name in repo_names:
+            repo_path: Path = parent_dir.joinpath(repo_name)
+            print(f'============= {repo_name}:')
+            if not (repo_path.exists() and repo_path.is_dir()):
+                print(f'WARN: missing repo path {repo_path}; skipping')
+                results.append((repo_name, -1))
+                continue
+            completed = subprocess.run(['git', 'pull'], cwd=str(repo_path), check=False)
+            results.append((repo_name, int(completed.returncode)))
+            if check and completed.returncode != 0:
+                raise RuntimeError(f'git pull failed in {repo_path} with exit {completed.returncode}')
+        ## END for repo_name in repo_names...
+        print('done with all.')
+        return results
+
+
     @classmethod
     def reset_local_changes(cls, repo_path):
         """ Resets local changes to the repo."""
@@ -15,12 +60,14 @@ class GitHelpers:
         # os.system("git clean -f -d")
         os.system("git stash")
         os.system("git stash drop")
-        
+
+
     @classmethod
     def create_pre_commit_script(cls, script_content, script_path):
         with open(script_path, 'w') as script_file:
             script_file.write(script_content)
         os.chmod(script_path, 0o755)
+
 
     @classmethod
     def install_hook(cls, repo_path: Path):

@@ -39,6 +39,21 @@ def _print_timing_summary() -> None:
 
 _time_checkpoint('IMPORTS: stdlib+numpy/pandas/tables')
 
+# Optional --git-pull before heavy imports so this process sees updated sibling-repo sources
+# (cross-platform equiv of scripts/unix/repos_pull_changes.sh).
+_early_git_parser = argparse.ArgumentParser(add_help=False)
+_early_git_parser.add_argument('--git-pull', action='store_true', help='Before imports: git pull NeuroPy/pyPhoCoreHelpers/pyPhoPlaceCellAnalysis/Spike3D under SPIKE3D_REPO_ROOT (or derived workenv parent).')
+_early_git_args, _ = _early_git_parser.parse_known_args()
+if bool(_early_git_args.git_pull):
+    _spike3d_dir = Path(__file__).resolve().parent if ('__file__' in globals()) else Path.cwd().resolve()
+    _helpers_dir = _spike3d_dir.joinpath('scripts', 'helpers')
+    if str(_helpers_dir) not in sys.path:
+        sys.path.insert(0, str(_helpers_dir))
+    from git_helpers import GitHelpers  # noqa: E402
+    print('cli --git-pull: pulling sibling repos before heavy imports...')
+    GitHelpers.pull_sibling_repos()
+    _time_checkpoint('git-pull:sibling_repos')
+
 os.environ.setdefault('MPLBACKEND', 'Agg')
 if hasattr(os, 'getuid'):
     os.environ.setdefault('MPLCONFIGDIR', f'/tmp/mpl-cache-{os.getuid()}')
@@ -128,9 +143,13 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-27 --compute
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-27 --computer GL --tbin 0.075 --phases 12 --cancel
 # matches scripts_output_path/submit_phase_chains_*_{computer}_{job_suffix_with_tbin}.sh via sibling .json batch_date_to_use when possible
 
+## Optional sibling-repo git pull (cross-platform; replaces ./scripts/unix/repos_pull_changes.sh before this run):
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-09 --computer GL --tbin 0.025 --phases 2
+# also: python scripts/repos_pull_changes.py
+
 """
 
-# --date / --computer set BATCH_DATE_TO_USE; --tbin / --phases / --shuffles / --only used later
+# --date / --computer set BATCH_DATE_TO_USE; --tbin / --phases / --shuffles / --only / --git-pull used later
 # e.g. ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --computer Apogee
 _cli_parser = argparse.ArgumentParser(add_help=False)
 _cli_parser.add_argument('--date', type=str, default=datetime.now().strftime('%Y-%m-%d'), help='Batch day date YYYY-MM-DD used in BATCH_DATE_TO_USE. Default: today')
@@ -141,6 +160,7 @@ _cli_parser.add_argument('--shuffles', type=int, default=64, help='num_shuffles 
 _cli_parser.add_argument('--only', type=str, default=None, help='Optional targeted-export recipe overlay (does not permanently change default phase dicts). Recipes: export_decoded_posteriors_h5; export_decoded_variables_evaluation; figures_export_laps_correct_decoder_side_by_side; figures_export_continuous_4decoder_rasters_and_context; figures_export_pbe_4decoder_pseudo2D_concat; figures_export_2d_position_over_time; export_train_test_pos_err; export_paper_fig2_fig3 (aliases: export_fig2_fig3, paper_fig2_fig3, ..._completion_function). Forces final_run + recipe completion function(s) with recipe-specific prereq computations. Local loadedSessPickle is never rewritten; global -tbin pickle may be updated IF_CHANGED.')
 _cli_parser.add_argument('--status', action='store_true', help='Do not generate/submit: find newest matching submit_phase_chains_*.sh for this --computer/--tbin/--date and run it with --status (Slurm only).')
 _cli_parser.add_argument('--cancel', action='store_true', help='Do not generate/submit: find newest matching submit_phase_chains_*.sh for this --computer/--tbin/--date and run it with --cancel (Slurm only).')
+_cli_parser.add_argument('--git-pull', action='store_true', help='Before heavy imports: git pull NeuroPy/pyPhoCoreHelpers/pyPhoPlaceCellAnalysis/Spike3D (cross-platform repos_pull_changes). Honored early near top of this script.')
 _cli_args, _ = _cli_parser.parse_known_args()
 if bool(_cli_args.status) and bool(_cli_args.cancel):
     raise SystemExit('ERROR: --status and --cancel are mutually exclusive.')
@@ -148,7 +168,7 @@ if bool(_cli_args.status) and bool(_cli_args.cancel):
 BATCH_DAY_DATE: str = _cli_args.date
 BATCH_DATE_TO_USE = f'{BATCH_DAY_DATE}_{_cli_args.computer}' # used for filenames throught the notebook
 _batch_host_suffix: str = BATCH_DATE_TO_USE[len(BATCH_DAY_DATE):] if BATCH_DATE_TO_USE.startswith(BATCH_DAY_DATE) else f'_{BATCH_DATE_TO_USE}'
-print(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
+print(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --git-pull={bool(_cli_args.git_pull)} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
 
 # ==================================================================================================================== #
 # GL Turbo->Scratch workaround (set FORCE_SCRATCH_WRITES=False / comment out when Turbo is R/W again)                   #
