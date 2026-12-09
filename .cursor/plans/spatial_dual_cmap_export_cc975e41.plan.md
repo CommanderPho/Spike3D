@@ -13,7 +13,7 @@ todos:
     status: completed
   - id: dual-cmap-test
     content: Unit test mask span + full-timeline PNG width vs cut-out
-    status: in_progress
+    status: completed
 isProject: false
 ---
 
