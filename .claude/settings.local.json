@@ -6,5 +6,6 @@
       "Bash(.venv/Scripts/python.exe -c \"import pytest; print\\('pytest', pytest.__version__\\)\")",
       "Bash(PYTHONIOENCODING=utf-8 ../../.venv/Scripts/python.exe sync_figures.py --dry-run)"
     ]
-  }
+  },
+  "outputStyle": "Concise"
 }
