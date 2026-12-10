@@ -37,13 +37,17 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
 import warnings
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass, field
 from datetime import date as _date, datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  ## the `tomli` backport (same API) on older interpreters such as the spike3d venv (3.9)
+    import tomli as tomllib
 
 HERE: Path = Path(__file__).resolve().parent
 _VC_SRC: Path = HERE.parent.joinpath('VectorCraft_Scripting', 'src')  ## reuse the bridge package as is

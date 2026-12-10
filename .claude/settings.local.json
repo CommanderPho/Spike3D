@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/Scripts/python.exe -c \"import sys; print\\(sys.version\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"import tomli; print\\('tomli', tomli.__version__ if hasattr\\(tomli,'__version__'\\) else 'ok'\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"import pytest; print\\('pytest', pytest.__version__\\)\")",
+      "Bash(PYTHONIOENCODING=utf-8 ../../.venv/Scripts/python.exe sync_figures.py --dry-run)"
+    ]
+  }
+}

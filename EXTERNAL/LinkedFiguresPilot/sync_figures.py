@@ -5,9 +5,10 @@ Reads (never writes) the real ``Figures`` tree and mirrors, under ``figures/`` w
     path it lives at, e.g. ``UneditedSources/Figure S8 - .../figS8_....pdf``);
   * the newest ``--dates`` dated folders (``YYYY-MM-DD``) of every ``UneditedSources/*/Inputs``.
 
-Existing pilot files are kept (so a migrated pilot master survives a re-sync) unless ``--refresh``; replaced pilot
-files are moved to ``figures/_replaced/<timestamp>/`` rather than overwritten. A ``figures/_sync_log.json`` records
-what came from where.
+Inputs always mirror the source: they are the notebook's output and the pilot never edits them, so a changed input
+replaces its pilot copy (and the panel PDF the pipeline built from the old SVG is set aside, to be rebuilt). Masters
+the pilot has rewritten (migrated / updated) are kept unless ``--refresh``. Replaced pilot files are moved to
+``figures/_replaced/<timestamp>/`` rather than overwritten. A ``figures/_sync_log.json`` records what came from where.
 
     python sync_figures.py [--dates 2|all] [--refresh] [--dry-run] [--source <Figures>]
 """
@@ -74,24 +75,31 @@ def sync(source: Path, dest: Path, *, n_dates: Optional[int] = 2, refresh: bool 
     if dst_real == src_real or src_real in dst_real.parents or dst_real in src_real.parents:
         raise ValueError(f"source '{src_real}' and destination '{dst_real}' must not contain each other")
     stamp = datetime.now().strftime('%Y-%m-%d_%H%M%S')
-    log: Dict[str, List[str]] = {'copied': [], 'kept': [], 'unchanged': [], 'replaced': []}
+    log: Dict[str, List[str]] = {'copied': [], 'kept': [], 'unchanged': [], 'replaced': [], 'stale_pdfs': []}
     jobs = [('master', s, r) for s, r in master_copies(source)] + [('input', s, r) for s, r in input_copies(source, n_dates)]
-    for _kind, src, rel in jobs:
+    def park(rel: Path) -> None:
+        if not dry_run:
+            parked = dest.joinpath('_replaced', stamp, rel)
+            parked.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(dest.joinpath(rel)), str(parked))
+
+    for kind, src, rel in jobs:
         dst = dest.joinpath(rel)
         if dst.exists():
             if _same(src, dst):
                 log['unchanged'].append(rel.as_posix())
                 continue
-            if not refresh:
+            if kind == 'master' and not refresh:
                 log['kept'].append(rel.as_posix())
                 continue
             log['replaced'].append(rel.as_posix())
-            if not dry_run:
-                parked = dest.joinpath('_replaced', stamp, rel)
-                parked.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(dst), str(parked))
+            park(rel)
         else:
             log['copied'].append(rel.as_posix())
+        derived = rel.with_suffix('.pdf')
+        if kind == 'input' and rel.suffix.lower() == '.svg' and dest.joinpath(derived).is_file() and not source.joinpath(derived).exists():
+            log['stale_pdfs'].append(derived.as_posix())  ## built by the pipeline from the old SVG; copy2 keeps the source's
+            park(derived)                                  ## older mtime, so it could otherwise look newer than the new SVG
         if not dry_run:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)  ## reads src only
@@ -110,7 +118,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument('--source', type=Path, default=DEFAULT_SOURCE)
     parser.add_argument('--dest', type=Path, default=DEFAULT_DEST)
     parser.add_argument('--dates', default='2', help="newest N dated Inputs folders per figure, or 'all' (default 2)")
-    parser.add_argument('--refresh', action='store_true', help='replace pilot files that differ from the source (old ones go to figures/_replaced/)')
+    parser.add_argument('--refresh', action='store_true', help='also replace pilot masters that differ from the source, undoing pilot migrations (old ones go to figures/_replaced/)')
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)
     n_dates = None if str(args.dates).lower() == 'all' else int(args.dates)

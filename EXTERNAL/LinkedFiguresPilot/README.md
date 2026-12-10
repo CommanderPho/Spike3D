@@ -51,7 +51,11 @@ Every master, inputs folder and output path must resolve inside the chosen tree,
 
 ## Commands
 
-Run from this folder with the bridge's venv (`..\VectorCraft_Scripting\.venv`, Python 3.13). Add `--tree real` to act on the real `Figures` folder.
+Run from this folder with either venv:
+- the bridge's: `..\VectorCraft_Scripting\.venv`, Python 3.13;
+- the activated `spike3d` one: `.venv` at the repo root, Python 3.9. It reads the manifest with `tomli`, the backport of the 3.11+ `tomllib`, which it already has.
+
+Add `--tree real` to act on the real `Figures` folder.
 
 ```powershell
 $py = "..\VectorCraft_Scripting\.venv\Scripts\python.exe"
