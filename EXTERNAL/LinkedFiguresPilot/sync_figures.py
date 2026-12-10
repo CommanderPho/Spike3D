@@ -43,10 +43,15 @@ def master_copies(source: Path) -> Iterator[Tuple[Path, Path]]:
     ## END for entry in sorted(source.glob('*.pdf'))...
 
 
+def _has_files(folder: Path) -> bool:
+    return any(name.lower() not in SKIP_NAMES for _dp, _dn, names in os.walk(folder, followlinks=True) for name in names)
+
+
 def input_copies(source: Path, n_dates: Optional[int]) -> Iterator[Tuple[Path, Path]]:
     """``(source file, path relative to source)`` for the files in the newest ``n_dates`` dated folders of each Inputs folder."""
     for inputs in sorted(source.joinpath('UneditedSources').glob('*/Inputs')):
-        dated = sorted((d for d in inputs.iterdir() if d.is_dir() and DATE_DIR_RE.match(d.name)), key=lambda d: d.name, reverse=True)
+        ## empty dated folders (a run that made the folder but exported nothing) don't count towards n_dates
+        dated = sorted((d for d in inputs.iterdir() if d.is_dir() and DATE_DIR_RE.match(d.name) and _has_files(d)), key=lambda d: d.name, reverse=True)
         for d in dated[:n_dates] if n_dates is not None else dated:
             for dirpath, _dirnames, filenames in os.walk(d, followlinks=True):
                 for name in sorted(filenames):

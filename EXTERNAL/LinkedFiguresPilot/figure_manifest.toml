@@ -37,9 +37,37 @@ purge_hidden_containing = [".svg"]
   legacy_name = "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs.svg"
 
 
+[[figure]]
+key = "fig4"
+master = "figures/Artboard 4.pdf"
+inputs = "figures/UneditedSources/Figure 4 - P_Short Scatter over Time/Inputs"
+# The notebook's F4c overlays (bins inside passing heuristic subsequences) have no place in the current layout.
+ignore_files = ["ScatterOverTime_Laps_perTimeBin_F4c", "ScatterOverTime_PBEs_perTimeBin_F4c"]
+# ".vectorcraft": two hidden Placed Documents (kdiba_4_figure4_summary_four_bar-{Laps,PBEs}) whose files are gone.
+purge_hidden_containing = [".svg", ".vectorcraft"]
+
+  [[figure.slot]]
+  name = "F4_laps_scatter"
+  file = "ScatterOverTime_Laps_perTimeBin"
+  legacy_name = "ScatterOverTime_Laps_perTimeBin.svg"
+
+  [[figure.slot]]
+  name = "F4_laps_summary"
+  file = "Figure 4_SummaryStats_Laps_perTimeBin"
+  legacy_name = "Figure 4_SummaryStats_Laps_perTimeBin.svg"
+
+  [[figure.slot]]
+  name = "F4_pbes_scatter"
+  file = "ScatterOverTime_PBEs_perTimeBin"
+  legacy_name = "ScatterOverTime_PBEs_perTimeBin.svg"
+
+  [[figure.slot]]
+  name = "F4_pbes_summary"
+  file = "Figure 4_SummaryStats_PBEs_perTimeBin"
+  legacy_name = "Figure 4_SummaryStats_PBEs_perTimeBin.svg"
+
+
 # Next candidates (not enabled; slot names from the masters' current layers):
-#   Artboard 4  (Figure 4):  ScatterOverTime_{Laps,PBEs}_perTimeBin.svg, Figure 4_SummaryStats_{Laps,PBEs}_perTimeBin.svg
-#                            (each has 2-3 same-named copies in the master; F4c outputs have no slot yet)
 #   figS3:                   ScatterOverTime_{Laps,PBEs}_perTimeBin.svg, Figure S3_SummaryStats_... (file name changed to _all_perTimeBin)
 #   Artboard 3  (Figure 3):  Fig3a.svg, Fig3b.svg, C_Data.svg
 #   Artboard 2  (Figure 2):  Fig2a.svg, Fig2b.svg

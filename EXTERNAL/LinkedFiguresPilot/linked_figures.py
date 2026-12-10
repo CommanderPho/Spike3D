@@ -369,6 +369,19 @@ def panel_box(client: VectorCraftClient, pdf: Path) -> PanelBox:
     return PanelBox(page_w=page_w, page_h=page_h, art_x=ax, art_y=ay, art_w=aw, art_h=ah)
 
 
+TOP_LEFT_100: Dict[str, str] = {'preserve': 'fileDimensions', 'align': 'topLeft'}
+KEEP_TRANSFORM: Dict[str, str] = {'preserve': 'transforms'}
+
+
+def placement_options_for(bounds: Optional[Mapping[str, float]], link: Optional[Mapping[str, Any]], *, tolerance: float = 0.01) -> Dict[str, str]:
+    """How a slot takes a re-read file: at 100% with its top-left kept (so a page that grows, e.g. a longer legend label,
+    grows right/down instead of shifting the panel) when the slot shows its file at 100%; otherwise keep its scale/position."""
+    page_w = float((link or {}).get('pageWidth') or 0.0)
+    if bounds and page_w > 0 and abs(bounds['width'] / page_w - 1.0) <= tolerance:
+        return dict(TOP_LEFT_100)
+    return dict(KEEP_TRANSFORM)
+
+
 def _norm_path(p: Any) -> str:
     return os.path.normcase(os.path.normpath(str(p)))
 
@@ -405,13 +418,19 @@ def migration_needles(fig: FigureSpec) -> List[str]:
 def place_rect_for(source: Mapping[str, float], box: PanelBox, *, tolerance: float = SCALE_TOLERANCE) -> Tuple[float, List[float], Optional[str]]:
     """Scale and page rect that put the new panel's art where ``source`` (the old embedded panel's bounds) is, top-left anchored.
 
-    The old panel is taken as placed at 100% when its size is within ``tolerance`` of the new art's; otherwise the mean
-    of the width/height ratios is used (with a warning if they disagree, i.e. the art changed shape).
+    Panels are exported at a fixed physical size, so the old panel is taken as placed at 100% when *either* dimension
+    matches the new art's within ``tolerance`` (the other one changing means the art itself grew or shrank, e.g. a new
+    legend: warned). Only when neither matches is the mean of the two ratios used.
     """
     sw, sh = source['width'] / box.art_w, source['height'] / box.art_h
     warning: Optional[str] = None
-    if abs(sw - 1.0) <= tolerance and abs(sh - 1.0) <= tolerance:
+    w_ok, h_ok = abs(sw - 1.0) <= tolerance, abs(sh - 1.0) <= tolerance
+    if w_ok and h_ok:
         s = 1.0
+    elif w_ok or h_ok:
+        s = 1.0
+        dim, old, new = ('width', source['width'], box.art_w) if not w_ok else ('height', source['height'], box.art_h)
+        warning = f"art {dim} changed {old:.1f} -> {new:.1f} pt at 100% (new legend/labels?); placed at 100%, top-left aligned: check the layout"
     else:
         s = (sw + sh) / 2.0
         if abs(sw - sh) / s > tolerance:
@@ -588,6 +607,7 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
         for p, new_id in zip(plan.placements, placed):
             cmds.append(('object.setProps', {'ids': [new_id], 'name': p.object_name}))
             cmds.append(('layer.move', {'ids': [new_id], 'target': p.source_id, 'place': 'above'}))
+            cmds.append(('links.placementOptions', {'ids': [new_id], **(TOP_LEFT_100 if p.scale == 1.0 else KEEP_TRANSFORM)}))
         ## END for p, new_id in zip(...)
         if plan.delete_ids:
             cmds.append(('object.setProps', {'ids': plan.delete_ids, 'locked': False}))
@@ -643,7 +663,10 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     tmp = master.parent.joinpath(f'.{master.stem}.updating.pdf')
     try:
         paths = [{'ids': [slot_ids[s.name]], 'path': str(pdfs[s.file])} for s in fig.slots]
-        client.run(input=master, commands=[('links.relink', {'paths': paths, 'scope': 'each', 'preserve': 'transforms'}), ('file.saveCopy', {'path': str(tmp)})])
+        options = {name: placement_options_for(before_bounds[name], q.link_of(nid)) for name, nid in slot_ids.items()}
+        summary['placement'] = options
+        client.run(input=master, commands=[('links.placementOptions', {'ids': [slot_ids[name]], **opts}) for name, opts in options.items()]
+                   + [('links.relink', {'paths': paths, 'scope': 'each'}), ('file.saveCopy', {'path': str(tmp)})])
         verification = verify_master(client, tmp, fig, expected_pdfs=pdfs)
         moved = {}
         for name, info in verification['slots'].items():

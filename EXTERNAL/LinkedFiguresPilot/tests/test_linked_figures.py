@@ -7,8 +7,8 @@ from typing import Any, Dict, List
 
 import pytest
 
-from linked_figures import (DocQuery, FigureSpec, PanelBox, SandboxError, SlotSpec, build_nodes, effective_visible, missing_slot_files, parse_manifest,
-                            place_rect_for, plan_migration, resolve_inputs_folder, unslotted_files)
+from linked_figures import (TOP_LEFT_100, DocQuery, FigureSpec, PanelBox, SandboxError, SlotSpec, build_nodes, effective_visible, missing_slot_files, parse_manifest,
+                            place_rect_for, placement_options_for, plan_migration, resolve_inputs_folder, unslotted_files)
 
 
 def _fig(tmp_path: Path, **kw: Any) -> FigureSpec:
@@ -94,6 +94,10 @@ def test_place_rect_for_100pct_and_scaled() -> None:
     assert rect == pytest.approx([-5.0, -2.5, 100.0, 50.0])
     _s, _rect, warning = place_rect_for({'x': 0.0, 'y': 0.0, 'width': 90.0, 'height': 90.0}, box)
     assert warning is not None
+    ## the new art grew wider (e.g. a legend) but kept its height: stay at 100%, warn
+    s, rect, warning = place_rect_for({'x': 50.0, 'y': 20.0, 'width': 85.0, 'height': 90.0}, box)
+    assert s == 1.0 and 'width changed' in warning
+    assert rect == pytest.approx([40.0, 15.0, 200.0, 100.0])
 
 
 def _query(matches: List[Dict[str, Any]], inspected: List[Dict[str, Any]]) -> DocQuery:
@@ -152,3 +156,10 @@ def test_resolve_inputs_folder_checks_sandbox(tmp_path: Path) -> None:
     assert resolve_inputs_folder(fig, sandbox=tmp_path).name == '2026-12-08'
     with pytest.raises(SandboxError):
         resolve_inputs_folder(fig, sandbox=tmp_path / 'figures')
+
+
+def test_placement_options_top_left_only_at_100pct() -> None:
+    link = {'pageWidth': 224.74, 'pageHeight': 136.69}
+    assert placement_options_for({'x': 357.8, 'y': 162.4, 'width': 224.74, 'height': 136.69}, link) == TOP_LEFT_100
+    assert placement_options_for({'x': 0.0, 'y': 0.0, 'width': 112.37, 'height': 68.3}, link) == {'preserve': 'transforms'}
+    assert placement_options_for(None, link) == {'preserve': 'transforms'}
