@@ -2,6 +2,12 @@
 
 Python interface for scripting [VectorCraft](https://github.com/storytold/vectorcraft) via its headless Rust CLI (`vectorcraft-cli`). Useful for placing standardized figures (Plotly SVG, etc.) into `.vectorcraft` templates and exporting PDF/SVG/PNG.
 
+> **Updating the paper's master figures** now goes through [`../LinkedFiguresPilot`](../LinkedFiguresPilot/README.md) (`linked_figures.py build`). It is headless and needs no GUI, hardcoded rects or hand-typed dates. It verifies every master, backs it up and reports on each update. The layer-replacement route below it supersedes is:
+> - `scripts/` (`PhoDibaPaperVectorCraftHelper`, `figure_*.py`);
+> - the `figs_layer_geometry` + `replace_layers` cells (43/46/51) of `notebooks/VectorCraft_Scripting.ipynb`.
+>
+> That route is kept for reference. The live-GUI tools below (origin alignment, text helpers, record/replay) remain the way to make one-off manual edits. `LinkedFiguresPilot` imports this package's `src/` as is.
+
 ## Prerequisites (Windows)
 
 1. Install VectorCraft (includes `vectorcraft-cli.exe`). Default location:

@@ -1,46 +1,76 @@
-# figure_manifest.toml -- which generated panel files go into which master figure (PILOT).
+# figure_manifest.toml -- which generated panel files go into which master figure.
 #
-# Read by `python linked_figures.py {status|migrate|update}`. No coordinates live here: each master keeps its own
-# layout, and every panel in a master is a Placed Document named "slot:<name>" linked to
+# Read by `python linked_figures.py {status|layers|migrate|update|verify|build}`. No coordinates live here: each master
+# keeps its own layout, and every panel in a master is a Placed Document named "slot:<name>" linked to
 # `<inputs>/<YYYY-MM-DD>/<file>.pdf` (built from `<file>.svg` with vectorcraft-cli when only the SVG exists).
 #
-# Paths are relative to this file. Every master and inputs folder must resolve inside `sandbox`, or nothing runs:
-# the pilot works only on the copies `sync_figures.py` makes, never on the real Figures tree.
+# Figure paths are relative to a tree root. `pilot` (the default) is the copy `sync_figures.py` makes in ./figures;
+# `real` is the paper's Figures folder and is used only with `--tree real`. Every master, inputs folder and output
+# path must resolve inside the chosen tree, or nothing runs.
+#
+# The final figures are the ones under "## Symlinked paths:" in FIGURES_FINAL_PREPUB_CHECKLIST.md. Masters of the S
+# figures live under UneditedSources/; `published` is the symlink at the top of Figures/ that the paper uses.
+#
+# Per figure:
+#   master, inputs        paths in the tree
+#   published             the name the paper uses, when it is not `master` (checked to lead to the master)
+#   static = true         no generated panels: only verified and exported by `build`
+#   hold = "<why>"        slots are defined but not relinked yet (a layout/content decision is pending); `build`
+#                         verifies and exports the master as is, `migrate` still writes review copies
+#   ignore_files          panel files the notebook writes that this layout deliberately does not use
+#   purge_hidden_containing   `migrate` deletes explicitly hidden objects whose names contain any of these
+#   [[figure.slot]]       name (object "slot:<name>"), file (stem in the dated folder), legacy_name (+ legacy_kind) of
+#                         the embedded panel `migrate` replaces once
 
-version = 1
-sandbox = "figures"
-reports_dir = "reports"
+version = 2
+default_tree = "pilot"
+reports_dir = "reports"     # relative to this file
+final_dir = "_final"        # relative to the tree: `build` writes <final_dir>/<YYYY-MM-DD>/
+
+[trees]
+pilot = "figures"
+real = "E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures"
 
 
 [[figure]]
-key = "figS8"
-master = "figures/UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/figS8_EffectHeuristicFiltering_perTimeBin.pdf"
-inputs = "figures/UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/Inputs"
-# Produced by the notebook but deliberately not placed in this master (yet):
-ignore_files = ["ScatterOverTime_PBEs_perTimeBin_S8c"]
-# `migrate` deletes explicitly hidden objects whose names contain any of these (old replaced copies).
-purge_hidden_containing = [".svg"]
+key = "fig1"
+master = "Artboard 1.pdf"
+static = true
+note = "Visible panels (Data 1-3 BatchPhoJonathanReplayFRC_*.svg) are not written to Inputs by the notebook; the fig1a heatmaps in Inputs/2026-11-16 are hidden in this layout."
+
+
+[[figure]]
+key = "fig2"
+master = "Artboard 2.pdf"
+static = true
+note = "Layout shows hand-built fig2a_data/fig2b_data (layer 2026-10-14) with separate axis layers; the notebook's Fig2a.svg/Fig2b.svg sit hidden in layer MAIN. Slot them only after choosing which to keep."
+
+
+[[figure]]
+key = "fig3"
+master = "Artboard 3.pdf"
+inputs = "UneditedSources/Figure 3 - FRI Scatter/Inputs"
 
   [[figure.slot]]
-  name = "S8a"
-  file = "ScatterOverTime_PBEs_perTimeBin_S8a"
-  legacy_name = "ScatterOverTime_PBEs_perTimeBin_S8a.svg"   # embedded panel that `migrate` replaces
+  name = "F3a"
+  file = "Fig3a"
+  legacy_name = "Fig3a.svg_PROGRAMMATIC"   # the visible copy the VectorCraft notebook placed
 
   [[figure.slot]]
-  name = "S8b"
-  file = "ScatterOverTime_PBEs_perTimeBin_S8b"
-  legacy_name = "ScatterOverTime_PBEs_perTimeBin_S8b.svg"
+  name = "F3b"
+  file = "Fig3b"
+  legacy_name = "Fig3b.svg_PROGRAMMATIC"
 
   [[figure.slot]]
-  name = "S8_summary"
-  file = "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs"
-  legacy_name = "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs.svg"
+  name = "F3c_data"
+  file = "C_Data"
+  legacy_name = "C_Data.svg_PROGRAMMATIC"
 
 
 [[figure]]
 key = "fig4"
-master = "figures/Artboard 4.pdf"
-inputs = "figures/UneditedSources/Figure 4 - P_Short Scatter over Time/Inputs"
+master = "Artboard 4.pdf"
+inputs = "UneditedSources/Figure 4 - P_Short Scatter over Time/Inputs"
 # The notebook's F4c overlays (bins inside passing heuristic subsequences) have no place in the current layout.
 ignore_files = ["ScatterOverTime_Laps_perTimeBin_F4c", "ScatterOverTime_PBEs_perTimeBin_F4c"]
 # ".vectorcraft": two hidden Placed Documents (kdiba_4_figure4_summary_four_bar-{Laps,PBEs}) whose files are gone.
@@ -67,7 +97,123 @@ purge_hidden_containing = [".svg", ".vectorcraft"]
   legacy_name = "Figure 4_SummaryStats_PBEs_perTimeBin.svg"
 
 
-# Next candidates (not enabled; slot names from the masters' current layers):
-#   figS3:                   ScatterOverTime_{Laps,PBEs}_perTimeBin.svg, Figure S3_SummaryStats_... (file name changed to _all_perTimeBin)
-#   Artboard 3  (Figure 3):  Fig3a.svg, Fig3b.svg, C_Data.svg
-#   Artboard 2  (Figure 2):  Fig2a.svg, Fig2b.svg
+[[figure]]
+key = "fig5"
+master = "Artboard 5.pdf"
+inputs = "UneditedSources/Figure 5 - Measured v Decoded Occupancy/Inputs"
+hold = "The 2026-12-09 Figure5_by_animal_soft_Pr.svg gained rows (Replays heuristic-passing, ...): 2398 pt tall vs 556 pt in the layout. Decide the panel/layout first."
+# Each legend file sits twice in the master: the copy on the artboard is replaced, the one on the pasteboard is left.
+
+  [[figure.slot]]
+  name = "F5_by_animal"
+  file = "Figure5_by_animal_soft_Pr"
+  legacy_name = "Figure5_by_animal_soft_Pr.svg"
+
+  [[figure.slot]]
+  name = "F5_legend"
+  file = "Figure5_by_animal_soft_Pr_legend"
+  legacy_name = "Figure5_by_animal_soft_Pr_legend.svg"
+
+  [[figure.slot]]
+  name = "F5_endcap_legend"
+  file = "Figure5_by_animal_soft_Pr_endcap_legend"
+  legacy_name = "Figure5_by_animal_soft_Pr_endcap_legend.svg"
+
+
+[[figure]]
+key = "figS1"
+master = "UneditedSources/Figure S1 - Detailed Experimental Setup/figS1_ExperimentalSetup.pdf"
+published = "figS1_ExperimentalSetup.pdf"
+static = true
+note = "Session tables are written by the notebook to the figure folder itself, not to a dated Inputs folder."
+
+
+[[figure]]
+key = "figS2"
+master = "UneditedSources/Figure S2 - Map-Based Context Decoder Walkthru/figS2_Map-BasedContextDecoderWalkthru.pdf"
+published = "figS2_Map-BasedContextDecoderWalkthru.pdf"
+inputs = "UneditedSources/Figure S2 - Map-Based Context Decoder Walkthru/Inputs"
+ignore_files = ["figS2_walkthru_Epoch[0]", "figS2_walkthru_Epoch[5]", "figS2_walkthru_Epoch[8]"]
+hold = "The only figS2_walkthru panel in the master (Epoch[2]) sits on the pasteboard (x=500 > 468 pt artboard), so it does not print; panel c is empty. Place it in the layout first."
+
+  [[figure.slot]]
+  name = "S2_walkthru"
+  file = "figS2_walkthru_Epoch[2]"
+  legacy_name = "figS2_walkthru_Epoch[2].svg"
+
+
+[[figure]]
+key = "figS3"
+master = "UneditedSources/Figure S3 - Effect of Time Bin Duration on Decoding Performance/figS3_TimeBinDurationOnDecodingPerform.pdf"
+published = "figS3_TimeBinDurationOnDecodingPerform.pdf"
+inputs = "UneditedSources/Figure S3 - Effect of Time Bin Duration on Decoding Performance/Inputs"
+hold = "The S3 Inputs (2026-12-04..09) show a single time-bin size (like Figure 4), while the master shows several bin sizes in colour. Check the notebook's S3 output before relinking."
+
+  [[figure.slot]]
+  name = "S3_laps_scatter"
+  file = "ScatterOverTime_Laps_perTimeBin"
+  legacy_name = "ScatterOverTime_Laps_perTimeBin.svg_PROGRAMMATIC"
+
+  [[figure.slot]]
+  name = "S3_pbes_scatter"
+  file = "ScatterOverTime_PBEs_perTimeBin"
+  legacy_name = "ScatterOverTime_PBEs_perTimeBin.svg_PROGRAMMATIC"
+
+  [[figure.slot]]
+  name = "S3_summary"
+  file = "Figure S3_SummaryStats_all_perTimeBin"   # renamed upstream from ..._perTimeBin_by_time_bin_size
+  legacy_name = "Figure S3_SummaryStats_perTimeBin_by_time_bin_size.svg_PROGRAMMATIC"
+
+
+[[figure]]
+key = "figS4"
+master = "UneditedSources/Figure S4 - Anticipation of Short Track in Map-Based Decoder/figS4_Anticipation.pdf"
+published = "figS4_Anticipation.pdf"
+inputs = "UneditedSources/Figure S4 - Anticipation of Short Track in Map-Based Decoder/Inputs"
+hold = "The master's panels a/b (groups from 2026-10-19) are a different design from the new *_S4a panels; a migrate review overlaps them. Re-lay out S4 by hand with the new panels first."
+# Panel c is empty in the layout: place the summary there by hand once (then give it a slot), or keep it ignored.
+ignore_files = ["Figure S4_SummaryStats_all_perTimeBin"]
+
+  [[figure.slot]]
+  name = "S4a_laps"
+  file = "ScatterOverTime_Laps_perTimeBin_S4a"
+  legacy_name = "a"
+  legacy_kind = "Group"   # the panel letter "a" is a Type object with the same name
+
+  [[figure.slot]]
+  name = "S4b_pbes"
+  file = "ScatterOverTime_PBEs_perTimeBin_S4a"
+  legacy_name = "b"
+  legacy_kind = "Group"
+
+
+[[figure]]
+key = "figS6"
+master = "UneditedSources/Figure S6 - Heuristic for Detecting Spatial Replay/figS6_ HeuristicForDetectingSpatialReplay.pdf"
+published = "figS6_ HeuristicForDetectingSpatialReplay.pdf"
+static = true
+
+
+[[figure]]
+key = "figS8"
+master = "UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/figS8_EffectHeuristicFiltering_perTimeBin.pdf"
+published = "figS8_EffectHeuristicFiltering_perTimeBin.pdf"
+inputs = "UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/Inputs"
+# Produced by the notebook but deliberately not placed in this master (yet):
+ignore_files = ["ScatterOverTime_PBEs_perTimeBin_S8c"]
+purge_hidden_containing = [".svg"]
+
+  [[figure.slot]]
+  name = "S8a"
+  file = "ScatterOverTime_PBEs_perTimeBin_S8a"
+  legacy_name = "ScatterOverTime_PBEs_perTimeBin_S8a.svg"   # embedded panel that `migrate` replaces
+
+  [[figure.slot]]
+  name = "S8b"
+  file = "ScatterOverTime_PBEs_perTimeBin_S8b"
+  legacy_name = "ScatterOverTime_PBEs_perTimeBin_S8b.svg"
+
+  [[figure.slot]]
+  name = "S8_summary"
+  file = "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs"
+  legacy_name = "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs.svg"

@@ -1,3 +1,10 @@
+"""SUPERSEDED for updating the paper's master figures: use ``EXTERNAL/LinkedFiguresPilot`` (``linked_figures.py build``).
+
+This helper (and ``figure_*.py``) replaces named layers in a live VectorCraft window using hardcoded rects
+(``figs_layer_geometry``) and a hand-typed input date; its S8 layer names are stale. The linked-slot pipeline relinks
+panels headlessly to the newest complete inputs, verifies and backs up each master. Kept for reference and one-off use.
+"""
+
 import sys
 from copy import deepcopy
 from typing import Dict, List, Tuple, Optional, Callable, Union, Any

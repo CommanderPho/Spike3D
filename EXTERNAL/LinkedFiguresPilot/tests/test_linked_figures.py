@@ -1,14 +1,22 @@
-"""Offline unit tests for the linked-panel figure pipeline (manifest, dated inputs, migration planning)."""
+"""Offline unit tests for the linked-panel figure pipeline (manifest, dated inputs, migration planning, verification)."""
 
 from __future__ import annotations
 
+import os
+import time
+from datetime import date
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import pytest
 
-from linked_figures import (TOP_LEFT_100, DocQuery, FigureSpec, PanelBox, SandboxError, SlotSpec, build_nodes, effective_visible, missing_slot_files, parse_manifest,
-                            place_rect_for, placement_options_for, plan_migration, resolve_inputs_folder, unslotted_files)
+import linked_figures as lf
+from linked_figures import (TOP_LEFT_100, DocQuery, FigureSpec, PanelBox, SandboxError, SlotSpec, build_nodes, check_folder, check_published, conflicted_copies,
+                            date_warnings, effective_visible, missing_slot_files, on_artboard, parse_manifest, place_rect_for, placement_options_for, plan_migration,
+                            resolve_inputs_folder, select_inputs, swap_into_place, unslotted_files, validate_panel, verify_master)
+
+SVG = '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="5" height="5"/></svg>'
+PDF = b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
 
 
 def _fig(tmp_path: Path, **kw: Any) -> FigureSpec:
@@ -16,31 +24,104 @@ def _fig(tmp_path: Path, **kw: Any) -> FigureSpec:
     return FigureSpec(key='figX', master=tmp_path / 'master.pdf', inputs=tmp_path / 'Inputs', slots=slots, **kw)
 
 
-def _touch(folder: Path, *names: str) -> None:
+def _touch(folder: Path, *names: str, age_s: float = 3600.0) -> None:
+    """Write valid panel files (``age_s`` seconds old) into ``folder``."""
     folder.mkdir(parents=True, exist_ok=True)
+    t = time.time() - age_s
     for n in names:
-        folder.joinpath(n).write_text('x')
+        p = folder.joinpath(n)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if p.suffix == '.pdf':
+            p.write_bytes(PDF)
+        else:
+            p.write_text(SVG if p.suffix == '.svg' else 'x', encoding='utf-8')
+        os.utime(p, (t, t))
+    ## END for n in names...
 
 
-def test_parse_manifest_resolves_relative_paths(tmp_path: Path) -> None:
-    data = {'reports_dir': 'reports', 'figure': [{'key': 'figS8', 'master': 'figures/figS8.pdf', 'inputs': 'figures/Sources/Inputs', 'ignore_files': ['c'],
-                                                  'slot': [{'name': 'S8a', 'file': 'a', 'legacy_name': 'a.svg'}]}]}
+# ----------------------------------------------------------------------------------------------------------------------
+# Manifest
+# ----------------------------------------------------------------------------------------------------------------------
+
+def _one_fig(**over: Any) -> Dict[str, Any]:
+    fig = {'key': 'f', 'master': 'm.pdf', 'inputs': 'I', 'slot': [{'name': 'A', 'file': 'a'}]}
+    fig.update(over)
+    return fig
+
+
+def test_parse_manifest_resolves_paths_in_the_tree(tmp_path: Path) -> None:
+    data = {'reports_dir': 'reports', 'figure': [{'key': 'figS8', 'master': 'Sources/figS8.pdf', 'inputs': 'Sources/Inputs', 'published': 'figS8.pdf', 'ignore_files': ['c'],
+                                                  'slot': [{'name': 'S8a', 'file': 'a', 'legacy_name': 'a', 'legacy_kind': 'Group'}]}]}
     m = parse_manifest(data, path=tmp_path / 'figure_manifest.toml')
     fig = m.select(['figS8'])[0]
-    assert fig.master == tmp_path / 'figures' / 'figS8.pdf'
+    assert m.tree == 'pilot' and m.sandbox == tmp_path / 'figures'
+    assert fig.master == tmp_path / 'figures' / 'Sources' / 'figS8.pdf'
     assert fig.inputs == tmp_path / 'figures' / 'Sources' / 'Inputs'
-    assert fig.slots[0].object_name == 'slot:S8a'
+    assert fig.published_name == 'figS8.pdf'
+    assert fig.slots[0].object_name == 'slot:S8a' and fig.slots[0].legacy_kind == 'Group'
     assert m.reports_dir == tmp_path / 'reports'
-    assert m.sandbox == tmp_path / 'figures'
+    assert m.final_dir == tmp_path / 'figures' / '_final'
     with pytest.raises(KeyError):
         m.select(['nope'])
 
 
+def test_parse_manifest_selects_tree(tmp_path: Path) -> None:
+    real = tmp_path / 'RealFigures'
+    data = {'default_tree': 'pilot', 'trees': {'pilot': 'figures', 'real': str(real)}, 'figure': [_one_fig()]}
+    assert parse_manifest(data, path=tmp_path / 'm.toml').select()[0].master == tmp_path / 'figures' / 'm.pdf'
+    m = parse_manifest(data, path=tmp_path / 'm.toml', tree='real')
+    assert m.tree == 'real' and m.select()[0].master == real / 'm.pdf' and m.final_dir == real / '_final'
+    with pytest.raises(KeyError):
+        parse_manifest(data, path=tmp_path / 'm.toml', tree='nope')
+
+
+def test_parse_manifest_static_figures(tmp_path: Path) -> None:
+    m = parse_manifest({'figure': [{'key': 's', 'master': 's.pdf', 'static': True}]}, path=tmp_path / 'm.toml')
+    fig = m.select()[0]
+    assert fig.static and fig.inputs is None and fig.slots == ()
+    with pytest.raises(AssertionError, match='no \\[\\[figure.slot\\]\\]'):
+        parse_manifest({'figure': [{'key': 's', 'master': 's.pdf'}]}, path=tmp_path / 'm.toml')
+    with pytest.raises(AssertionError, match='static but lists slots'):
+        parse_manifest({'figure': [_one_fig(static=True)]}, path=tmp_path / 'm.toml')
+
+
+def test_parse_manifest_hold(tmp_path: Path) -> None:
+    m = parse_manifest({'figure': [_one_fig(hold='layout changed'), _one_fig(key='g')]}, path=tmp_path / 'm.toml')
+    held, live = m.select()
+    assert held.hold == 'layout changed' and not held.relinked and held.slots
+    assert live.relinked
+    with pytest.raises(AssertionError, match='on hold'):
+        lf.update(None, m, held)  # never reaches the CLI
+
+
 def test_parse_manifest_rejects_duplicate_slots(tmp_path: Path) -> None:
-    data = {'figure': [{'key': 'f', 'master': 'figures/m.pdf', 'inputs': 'figures/I', 'slot': [{'name': 'A', 'file': 'a'}, {'name': 'A', 'file': 'b'}]}]}
+    data = {'figure': [_one_fig(slot=[{'name': 'A', 'file': 'a'}, {'name': 'A', 'file': 'b'}])]}
     with pytest.raises(AssertionError):
         parse_manifest(data, path=tmp_path / 'm.toml')
 
+
+@pytest.mark.parametrize('field,value', [('master', 'C:/real/Figures/Artboard 4.pdf'), ('master', '../Artboard 4.pdf'), ('inputs', '../../Figures/UneditedSources/X/Inputs'),
+                                         ('published', '../figS8.pdf')])
+def test_manifest_refuses_paths_outside_sandbox(tmp_path: Path, field: str, value: str) -> None:
+    with pytest.raises(SandboxError, match='outside the sandbox'):
+        parse_manifest({'figure': [_one_fig(**{field: value})]}, path=tmp_path / 'figure_manifest.toml')
+
+
+def test_manifest_refuses_reports_outside_root(tmp_path: Path) -> None:
+    with pytest.raises(SandboxError):
+        parse_manifest({'reports_dir': '../elsewhere', 'figure': [_one_fig()]}, path=tmp_path / 'figure_manifest.toml')
+
+
+def test_shipped_manifest_parses_in_both_trees() -> None:
+    for tree in ('pilot', 'real'):
+        m = lf.load_manifest(tree=tree)
+        keys = [f.key for f in m.figures]
+        assert keys == ['fig1', 'fig2', 'fig3', 'fig4', 'fig5', 'figS1', 'figS2', 'figS3', 'figS4', 'figS6', 'figS8']
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Dated inputs: complete, valid, settled
+# ----------------------------------------------------------------------------------------------------------------------
 
 def test_resolve_inputs_picks_newest_complete_folder(tmp_path: Path) -> None:
     fig = _fig(tmp_path)
@@ -61,12 +142,90 @@ def test_resolve_inputs_reports_newest_when_none_complete(tmp_path: Path) -> Non
         resolve_inputs_folder(fig)
 
 
+def test_resolve_inputs_folder_checks_sandbox(tmp_path: Path) -> None:
+    fig = _fig(tmp_path)
+    _touch(fig.inputs / '2026-12-08', 'panel_a.svg', 'panel_b.svg')
+    assert resolve_inputs_folder(fig, sandbox=tmp_path).name == '2026-12-08'
+    with pytest.raises(SandboxError):
+        resolve_inputs_folder(fig, sandbox=tmp_path / 'figures')
+
+
+def test_unsettled_folder_is_skipped_with_a_warning(tmp_path: Path) -> None:
+    fig = _fig(tmp_path)
+    _touch(fig.inputs / '2026-12-08', 'panel_a.svg', 'panel_b.svg', age_s=3600)
+    _touch(fig.inputs / '2026-12-09', 'panel_a.svg', 'panel_b.svg', age_s=10)  # the notebook is still writing
+    choice = select_inputs(fig, settle_seconds=300)
+    assert choice.folder.name == '2026-12-08'
+    assert choice.skipped and choice.skipped[0][0] == '2026-12-09' and 'still changing' in choice.skipped[0][1]
+    assert any('2026-12-09' in w for w in choice.warnings)
+    assert select_inputs(fig, settle_seconds=0).folder.name == '2026-12-09'
+    with pytest.raises(FileNotFoundError, match='still changing'):
+        select_inputs(fig, '2026-12-09', settle_seconds=300)
+
+
+def test_pipeline_pdfs_do_not_unsettle_a_folder(tmp_path: Path) -> None:
+    fig = _fig(tmp_path)
+    folder = fig.inputs / '2026-12-09'
+    _touch(folder, 'panel_a.svg', 'panel_b.svg', age_s=3600)
+    _touch(folder, 'panel_a.pdf', '.panel_b.converting.pdf', age_s=1)  # written by this pipeline just now
+    assert check_folder(folder, fig, settle_seconds=300).settled
+
+
+def test_empty_newer_folder_is_skipped_quietly(tmp_path: Path) -> None:
+    fig = _fig(tmp_path)
+    _touch(fig.inputs / '2026-12-08', 'panel_a.svg', 'panel_b.svg')
+    (fig.inputs / '2026-12-09').mkdir(parents=True)
+    choice = select_inputs(fig)
+    assert choice.folder.name == '2026-12-08' and choice.skipped == [('2026-12-09', 'empty')]
+    assert not [w for w in choice.warnings if 'not used' in w]
+
+
+def test_truncated_panel_makes_a_folder_unusable(tmp_path: Path) -> None:
+    fig = _fig(tmp_path)
+    _touch(fig.inputs / '2026-12-08', 'panel_a.svg', 'panel_b.svg')
+    _touch(fig.inputs / '2026-12-09', 'panel_a.svg', 'panel_b.svg')
+    (fig.inputs / '2026-12-09' / 'panel_b.svg').write_text(SVG[:60], encoding='utf-8')
+    choice = select_inputs(fig)
+    assert choice.folder.name == '2026-12-08' and 'unreadable' in choice.skipped[0][1]
+
+
+def test_validate_panel(tmp_path: Path) -> None:
+    _touch(tmp_path, 'ok.svg', 'ok.pdf')
+    assert validate_panel(tmp_path / 'ok.svg') is None and validate_panel(tmp_path / 'ok.pdf') is None
+    (tmp_path / 'empty.svg').write_text('')
+    (tmp_path / 'html.svg').write_text('<html></html>')
+    (tmp_path / 'cut.pdf').write_bytes(PDF[:20])
+    (tmp_path / 'nohead.pdf').write_bytes(b'garbage %%EOF')
+    assert validate_panel(tmp_path / 'empty.svg') == 'empty file'
+    assert 'not <svg>' in validate_panel(tmp_path / 'html.svg')
+    assert 'truncated' in validate_panel(tmp_path / 'cut.pdf')
+    assert 'header' in validate_panel(tmp_path / 'nohead.pdf')
+
+
+def test_date_warnings(tmp_path: Path) -> None:
+    folder = tmp_path / '2026-12-04'
+    written_dec7 = time.mktime((2026, 12, 7, 12, 0, 0, 0, 0, -1))
+    assert any('last written on 2026-12-07' in w for w in date_warnings(folder, written_dec7, today=date(2026, 12, 9)))
+    assert date_warnings(folder, time.mktime((2026, 12, 4, 23, 0, 0, 0, 0, -1)), today=date(2026, 12, 9)) == []
+    assert any('after today' in w for w in date_warnings(tmp_path / '2026-12-10', None, today=date(2026, 12, 9)))
+
+
 def test_unslotted_files_skips_ignored_and_hidden(tmp_path: Path) -> None:
     fig = _fig(tmp_path, ignore_files=('panel_c',))
     folder = fig.inputs / '2026-12-09'
     _touch(folder, 'panel_a.svg', 'panel_a.pdf', 'panel_b.svg', 'panel_c.svg', 'panel_d.svg', '.panel_e.converting.pdf', 'notes.txt')
     assert unslotted_files(folder, fig) == ['panel_d']
 
+
+def test_slot_files_may_sit_in_subfolders(tmp_path: Path) -> None:
+    fig = FigureSpec(key='f5', master=tmp_path / 'm.pdf', inputs=tmp_path / 'Inputs', slots=(SlotSpec('G', 'by_animal/gor01'),))
+    _touch(fig.inputs / '2026-12-09', 'by_animal/gor01.svg')
+    assert select_inputs(fig).folder.name == '2026-12-09'
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Reading a master / migration planning
+# ----------------------------------------------------------------------------------------------------------------------
 
 def _match(nid: int, name: str, path: List[int]) -> Dict[str, Any]:
     return {'id': nid, 'name': name, 'path': path}
@@ -82,6 +241,14 @@ def test_effective_visibility_follows_ancestors() -> None:
     nodes = build_nodes(matches, inspected)
     assert effective_visible(nodes[10], nodes)
     assert not effective_visible(nodes[11], nodes)
+
+
+def test_on_artboard() -> None:
+    boards = [{'x': 0.0, 'y': 0.0, 'width': 468.0, 'height': 576.0}]
+    assert on_artboard({'x': 87.1, 'y': 1.9, 'width': 207.0, 'height': 13.9}, boards)
+    assert not on_artboard({'x': 484.2, 'y': 32.1, 'width': 54.4, 'height': 48.3}, boards)
+    assert on_artboard({'x': -22.5, 'y': -46.6, 'width': 522.8, 'height': 211.2}, boards)  # spills over the edge: still on it
+    assert on_artboard({'x': 999.0, 'y': 0.0, 'width': 1.0, 'height': 1.0}, [])
 
 
 def test_place_rect_for_100pct_and_scaled() -> None:
@@ -100,8 +267,12 @@ def test_place_rect_for_100pct_and_scaled() -> None:
     assert rect == pytest.approx([40.0, 15.0, 200.0, 100.0])
 
 
-def _query(matches: List[Dict[str, Any]], inspected: List[Dict[str, Any]]) -> DocQuery:
-    return DocQuery(path=Path('master.pdf'), nodes=build_nodes(matches, inspected), links=[], check={})
+def _query(matches: List[Dict[str, Any]], inspected: List[Dict[str, Any]], artboards: Optional[List[Dict[str, float]]] = None) -> DocQuery:
+    return DocQuery(path=Path('master.pdf'), nodes=build_nodes(matches, inspected), links=[], check={}, artboards=artboards or [])
+
+
+BOX = PanelBox(100.0, 50.0, 0.0, 0.0, 100.0, 50.0)
+PDFS = {'panel_a': Path('a.pdf'), 'panel_b': Path('b.pdf')}
 
 
 def test_plan_migration_picks_visible_panel_and_purges_hidden_copies(tmp_path: Path) -> None:
@@ -111,8 +282,7 @@ def test_plan_migration_picks_visible_panel_and_purges_hidden_copies(tmp_path: P
     inspected = [_node(1, 'Layer 2', kind='Layer'), _node(2, 'Templates', kind='Layer', visible=False),
                  _node(10, 'panel_a.svg', bounds=(1.0, 2.0, 100.0, 50.0)), _node(11, 'panel_a.svg', visible=False, locked=True), _node(12, 'panel_a.svg_PROGRAMMATIC', visible=False),
                  _node(13, 'inner.svg', visible=False), _node(20, 'panel_b.svg', bounds=(0.0, 60.0, 100.0, 50.0)), _node(30, 'keep_me.svg'), _node(31, 'panel_b.svg')]
-    box = PanelBox(100.0, 50.0, 0.0, 0.0, 100.0, 50.0)
-    plan = plan_migration(fig, _query(matches, inspected), {'panel_a': box, 'panel_b': box}, {'panel_a': Path('a.pdf'), 'panel_b': Path('b.pdf')})
+    plan = plan_migration(fig, _query(matches, inspected), {'panel_a': BOX, 'panel_b': BOX}, PDFS)
     assert [(p.slot, p.source_id) for p in plan.placements] == [('A', 10), ('B', 20)]
     assert plan.placements[0].rect == pytest.approx([1.0, 2.0, 100.0, 50.0])
     ## 13 sits inside 12, so only 12 is deleted; 30/31 are under a hidden layer but not hidden themselves: kept
@@ -123,9 +293,40 @@ def test_plan_migration_refuses_ambiguous_panels(tmp_path: Path) -> None:
     fig = _fig(tmp_path)
     matches = [_match(10, 'panel_a.svg', [1]), _match(11, 'panel_a.svg', [1]), _match(20, 'panel_b.svg', [1])]
     inspected = [_node(1, 'L', kind='Layer'), _node(10, 'panel_a.svg'), _node(11, 'panel_a.svg'), _node(20, 'panel_b.svg')]
-    box = PanelBox(100.0, 50.0, 0.0, 0.0, 100.0, 50.0)
     with pytest.raises(ValueError, match='expected exactly 1 visible object, found 2'):
-        plan_migration(fig, _query(matches, inspected), {'panel_a': box, 'panel_b': box}, {'panel_a': Path('a.pdf'), 'panel_b': Path('b.pdf')})
+        plan_migration(fig, _query(matches, inspected), {'panel_a': BOX, 'panel_b': BOX}, PDFS)
+
+
+def test_plan_migration_prefers_the_copy_on_the_artboard(tmp_path: Path) -> None:
+    fig = _fig(tmp_path)
+    boards = [{'x': 0.0, 'y': 0.0, 'width': 468.0, 'height': 576.0}]
+    matches = [_match(10, 'panel_a.svg', [1]), _match(11, 'panel_a.svg', [1]), _match(20, 'panel_b.svg', [1])]
+    inspected = [_node(1, 'L', kind='Layer'), _node(10, 'panel_a.svg', bounds=(87.0, 2.0, 100.0, 50.0)), _node(11, 'panel_a.svg', bounds=(484.0, 32.0, 100.0, 50.0)),
+                 _node(20, 'panel_b.svg', bounds=(0.0, 60.0, 100.0, 50.0))]
+    plan = plan_migration(fig, _query(matches, inspected, boards), {'panel_a': BOX, 'panel_b': BOX}, PDFS)
+    assert [(p.slot, p.source_id) for p in plan.placements] == [('A', 10), ('B', 20)]
+    assert any('off the artboard' in w for w in plan.warnings) and 11 not in plan.delete_ids
+
+
+def test_plan_migration_warns_when_the_only_panel_is_off_the_artboard(tmp_path: Path) -> None:
+    fig = FigureSpec(key='figS2', master=tmp_path / 'm.pdf', inputs=tmp_path / 'I', slots=(SlotSpec('W', 'panel_a', 'panel_a.svg'),))
+    boards = [{'x': 0.0, 'y': 0.0, 'width': 468.0, 'height': 576.0}]
+    q = _query([_match(10, 'panel_a.svg', [1])], [_node(1, 'L', kind='Layer'), _node(10, 'panel_a.svg', bounds=(499.6, 34.7, 100.0, 50.0))], boards)
+    plan = plan_migration(fig, q, {'panel_a': BOX}, {'panel_a': Path('a.pdf')})
+    assert [p.source_id for p in plan.placements] == [10]
+    assert any('does not print' in w for w in plan.warnings)
+
+
+def test_plan_migration_legacy_kind_separates_same_named_objects(tmp_path: Path) -> None:
+    fig = FigureSpec(key='figS4', master=tmp_path / 'm.pdf', inputs=tmp_path / 'I', slots=(SlotSpec('A', 'panel_a', 'a', 'Group'),))
+    matches = [_match(13, 'a', [327]), _match(1521, 'a', [1520])]
+    inspected = [_node(327, 'SubfigureLetters', kind='Layer'), _node(1520, '2026-10-19', kind='Layer'), _node(13, 'a', kind='Type', bounds=(9.1, 4.0, 6.7, 13.4)),
+                 _node(1521, 'a', kind='Group', bounds=(-22.5, -46.6, 100.0, 50.0))]
+    plan = plan_migration(fig, _query(matches, inspected), {'panel_a': BOX}, {'panel_a': Path('a.pdf')})
+    assert [p.source_id for p in plan.placements] == [1521]
+    fig_no_kind = FigureSpec(key='figS4', master=tmp_path / 'm.pdf', inputs=tmp_path / 'I', slots=(SlotSpec('A', 'panel_a', 'a'),))
+    with pytest.raises(ValueError, match='found 2'):
+        plan_migration(fig_no_kind, _query(matches, inspected), {'panel_a': BOX}, {'panel_a': Path('a.pdf')})
 
 
 def test_plan_migration_skips_slots_already_migrated(tmp_path: Path) -> None:
@@ -136,30 +337,160 @@ def test_plan_migration_skips_slots_already_migrated(tmp_path: Path) -> None:
     assert plan.already_migrated == ['A', 'B'] and not plan.placements and not plan.delete_ids
 
 
-@pytest.mark.parametrize('field,value', [('master', 'C:/real/Figures/Artboard 4.pdf'), ('master', 'figures/../Artboard 4.pdf'), ('inputs', '../Figures/UneditedSources/X/Inputs')])
-def test_manifest_refuses_paths_outside_sandbox(tmp_path: Path, field: str, value: str) -> None:
-    fig = {'key': 'f', 'master': 'figures/m.pdf', 'inputs': 'figures/I', 'slot': [{'name': 'A', 'file': 'a'}]}
-    fig[field] = value
-    with pytest.raises(SandboxError, match='outside the sandbox'):
-        parse_manifest({'figure': [fig]}, path=tmp_path / 'figure_manifest.toml')
-
-
-def test_manifest_refuses_reports_outside_root(tmp_path: Path) -> None:
-    fig = {'key': 'f', 'master': 'figures/m.pdf', 'inputs': 'figures/I', 'slot': [{'name': 'A', 'file': 'a'}]}
-    with pytest.raises(SandboxError):
-        parse_manifest({'reports_dir': '../elsewhere', 'figure': [fig]}, path=tmp_path / 'figure_manifest.toml')
-
-
-def test_resolve_inputs_folder_checks_sandbox(tmp_path: Path) -> None:
-    fig = _fig(tmp_path)
-    _touch(fig.inputs / '2026-12-08', 'panel_a.svg', 'panel_b.svg')
-    assert resolve_inputs_folder(fig, sandbox=tmp_path).name == '2026-12-08'
-    with pytest.raises(SandboxError):
-        resolve_inputs_folder(fig, sandbox=tmp_path / 'figures')
-
-
 def test_placement_options_top_left_only_at_100pct() -> None:
     link = {'pageWidth': 224.74, 'pageHeight': 136.69}
     assert placement_options_for({'x': 357.8, 'y': 162.4, 'width': 224.74, 'height': 136.69}, link) == TOP_LEFT_100
     assert placement_options_for({'x': 0.0, 'y': 0.0, 'width': 112.37, 'height': 68.3}, link) == {'preserve': 'transforms'}
     assert placement_options_for(None, link) == {'preserve': 'transforms'}
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Verification with a fake vectorcraft-cli
+# ----------------------------------------------------------------------------------------------------------------------
+
+class FakeClient:
+    """Answers the read-only commands ``query_document`` sends, from a list of objects with optional links."""
+
+    def __init__(self, objects: List[Dict[str, Any]], artboards: Optional[List[Dict[str, float]]] = None) -> None:
+        self.objects = objects  ## {id, name, kind, visible, bounds, path(ancestors), link: {path, status, pageWidth}}
+        self.artboards = artboards or [{'x': 0.0, 'y': 0.0, 'width': 468.0, 'height': 576.0}]
+        self.calls: List[Any] = []
+
+    def run(self, *, input: Any = None, commands=(), exports=(), scale: float = 1.0, ppi=None) -> List[Dict[str, Any]]:
+        self.calls.append((input, list(commands), list(exports)))
+        steps = []
+        for cmd, params in commands:
+            if cmd == 'document.find':
+                ms = [{'id': o['id'], 'name': o['name'], 'kind': o['kind'], 'path': o.get('path', [])} for o in self.objects if params['name'] in o['name']]
+                res: Any = {'matches': ms, 'total': len(ms)}
+            elif cmd == 'links.list':
+                res = {'links': [{'id': o['id'], 'name': o['name'], 'linked': True, 'document': True, **o['link']} for o in self.objects if o.get('link')]}
+            elif cmd == 'links.check':
+                rows = [{'name': o['name'], 'path': o['link']['path'], 'status': o['link'].get('status', 'ok'), 'ids': [o['id']]} for o in self.objects if o.get('link')]
+                res = {'links': rows, 'missing': sum(r['status'] == 'missing' for r in rows), 'modified': sum(r['status'] == 'modified' for r in rows)}
+            elif cmd == 'document.inspect':
+                ids = params.get('ids') or []
+                res = {'artboards': self.artboards, 'nodes': [{k: o[k] for k in ('id', 'name', 'kind', 'visible', 'bounds')} for o in self.objects if o['id'] in ids]}
+            else:
+                raise AssertionError(f'unexpected command {cmd} (a read-only path must not write)')
+            steps.append({'step': 'cmd', 'result': res})
+        ## END for cmd, params in commands...
+        return steps
+
+
+def _slot_obj(nid: int, name: str, path: Path, *, status: str = 'ok', visible: bool = True) -> Dict[str, Any]:
+    return {'id': nid, 'name': name, 'kind': 'Placed Document', 'visible': visible, 'path': [1], 'bounds': {'x': 0.0, 'y': 0.0, 'width': 100.0, 'height': 50.0},
+            'link': {'path': str(path), 'status': status, 'pageWidth': 100.0}}
+
+
+LAYER = {'id': 1, 'name': 'L', 'kind': 'Layer', 'visible': True, 'bounds': {'x': 0.0, 'y': 0.0, 'width': 468.0, 'height': 576.0}}
+
+
+def test_verify_master_flags_links_outside_the_tree_and_stale_links(tmp_path: Path) -> None:
+    tree = tmp_path / 'figures'
+    fig = _fig(tree)
+    inside, outside = tree / 'Inputs' / '2026-12-09' / 'panel_a.pdf', tmp_path / 'elsewhere' / 'panel_b.pdf'
+    client = FakeClient([LAYER, _slot_obj(5, 'slot:A', inside), _slot_obj(6, 'slot:B', outside, status='modified')])
+    result = verify_master(client, tree / 'master.pdf', fig, sandbox=tree)
+    assert not result['ok']
+    assert any('outside the sandbox' in p for p in result['problems'])
+    assert any("'slot:B' link is modified" in p for p in result['problems'])
+    assert not any("'slot:A'" in p for p in result['problems'])
+
+
+def test_verify_master_other_links_missing_is_a_problem_modified_a_warning(tmp_path: Path) -> None:
+    fig = _fig(tmp_path)
+    img = lambda nid, status: {'id': nid, 'name': f'img{nid}', 'kind': 'Image', 'visible': True, 'path': [1], 'bounds': LAYER['bounds'], 'link': {'path': f'C:/x/img{nid}.png', 'status': status}}
+    client = FakeClient([LAYER, _slot_obj(5, 'slot:A', tmp_path / 'a.pdf'), _slot_obj(6, 'slot:B', tmp_path / 'b.pdf'), img(7, 'modified'), img(8, 'missing')])
+    result = verify_master(client, tmp_path / 'master.pdf', fig)
+    assert result['problems'] == ["link 'img8' is missing: 'C:/x/img8.png'"]
+    assert len(result['warnings']) == 1 and 'img7' in result['warnings'][0]
+
+
+def test_update_leaves_a_current_figure_alone(tmp_path: Path) -> None:
+    tree = tmp_path / 'figures'
+    data = {'figure': [{'key': 'figX', 'master': 'master.pdf', 'inputs': 'Inputs', 'slot': [{'name': 'A', 'file': 'panel_a'}, {'name': 'B', 'file': 'panel_b'}]}]}
+    manifest = parse_manifest(data, path=tmp_path / 'figure_manifest.toml')
+    fig = manifest.select()[0]
+    folder = tree / 'Inputs' / '2026-12-09'
+    _touch(folder, 'panel_a.pdf', 'panel_b.pdf')  # notebook-written PDFs: used as is
+    (tree / 'master.pdf').write_bytes(PDF)
+    client = FakeClient([LAYER, _slot_obj(5, 'slot:A', folder / 'panel_a.pdf'), _slot_obj(6, 'slot:B', folder / 'panel_b.pdf')])
+    result = lf.update(client, manifest, fig)
+    assert result['result'] == 'up-to-date' and 'backup' not in result
+    assert not (tree / '_BAK').exists()
+    assert set(result['panels']) == {'A', 'B'} and len(result['panels']['A']['sha256']) == 64
+
+
+def test_update_never_steps_back_to_an_older_folder(tmp_path: Path) -> None:
+    tree = tmp_path / 'figures'
+    data = {'figure': [{'key': 'figX', 'master': 'master.pdf', 'inputs': 'Inputs', 'slot': [{'name': 'A', 'file': 'panel_a'}, {'name': 'B', 'file': 'panel_b'}]}]}
+    manifest = parse_manifest(data, path=tmp_path / 'figure_manifest.toml')
+    fig = manifest.select()[0]
+    old, new = tree / 'Inputs' / '2026-12-08', tree / 'Inputs' / '2026-12-09'
+    _touch(old, 'panel_a.pdf', 'panel_b.pdf', age_s=3600)
+    _touch(new, 'panel_a.pdf', 'panel_b.pdf', age_s=10)  # the notebook is rewriting today's folder right now
+    (tree / 'master.pdf').write_bytes(PDF)
+    client = FakeClient([LAYER, _slot_obj(5, 'slot:A', new / 'panel_a.pdf'), _slot_obj(6, 'slot:B', new / 'panel_b.pdf')])
+    result = lf.update(client, manifest, fig, settle_seconds=300)
+    assert result['result'] == 'kept' and result['inputs'].endswith('2026-12-08')
+    assert any('newer than the newest usable folder' in w for w in result['input_warnings'])
+    assert lf.linked_input_date(fig, str(new / 'panel_a.pdf')) == '2026-12-09'
+    assert lf.linked_input_date(fig, str(tmp_path / 'elsewhere' / 'x.pdf')) is None
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Writing into the real tree safely
+# ----------------------------------------------------------------------------------------------------------------------
+
+def _symlink_or_skip(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError) as e:
+        pytest.skip(f'cannot create symlinks here: {e}')
+
+
+def test_swap_into_place_keeps_a_symlinked_master_a_symlink(tmp_path: Path) -> None:
+    real = tmp_path / 'UneditedSources' / 'figS8.pdf'
+    real.parent.mkdir()
+    real.write_bytes(b'old')
+    published = tmp_path / 'figS8.pdf'
+    _symlink_or_skip(published, real)
+    fig = FigureSpec(key='figS8', master=published, inputs=None, slots=(), static=True, published=published)
+    assert fig.master_file == real.resolve()
+    tmp = real.parent / '.figS8.updating.pdf'
+    tmp.write_bytes(b'new')
+    out = swap_into_place(tmp, fig)
+    assert out == real.resolve() and real.read_bytes() == b'new'
+    assert published.is_symlink() and published.read_bytes() == b'new'
+    assert check_published(fig) == []
+
+
+def test_check_published_flags_a_link_to_the_wrong_file(tmp_path: Path) -> None:
+    master, other = tmp_path / 'm.pdf', tmp_path / 'other.pdf'
+    master.write_bytes(b'm')
+    other.write_bytes(b'o')
+    published = tmp_path / 'pub.pdf'
+    _symlink_or_skip(published, other)
+    fig = FigureSpec(key='f', master=master, inputs=None, slots=(), static=True, published=published)
+    assert check_published(fig) and 'not the master' in check_published(fig)[0]
+    absent = FigureSpec(key='f', master=master, inputs=None, slots=(), static=True, published=tmp_path / 'absent.pdf')
+    assert check_published(absent) == []
+
+
+def test_conflicted_copies(tmp_path: Path) -> None:
+    master = tmp_path / 'Artboard 4.pdf'
+    master.write_bytes(b'x')
+    (tmp_path / "Artboard 4 (Pho's conflicted copy 2026-12-09).pdf").write_bytes(b'y')
+    (tmp_path / 'Artboard 40.pdf').write_bytes(b'z')
+    assert conflicted_copies(master) == ["Artboard 4 (Pho's conflicted copy 2026-12-09).pdf"]
+
+
+def test_gui_guard_refuses_unless_forced(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lf, 'gui_running', lambda: True)
+    with pytest.raises(lf.GuiOpenError):
+        lf.ensure_gui_closed(force=False)
+    with pytest.warns(UserWarning):
+        lf.ensure_gui_closed(force=True)
+    monkeypatch.setattr(lf, 'gui_running', lambda: False)
+    lf.ensure_gui_closed(force=False)

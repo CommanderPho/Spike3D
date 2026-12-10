@@ -1,48 +1,109 @@
 # LinkedFiguresPilot
 
-A pilot replacement for **step 2** of the paper-figure workflow: the `VectorCraft_Scripting.ipynb` cells that swap updated panels into the master figures (hardcoded `figs_layer_geometry` rects + `replace_layers` in a live VectorCraft window).
+This replaces **step 2** of the paper-figure workflow: the `VectorCraft_Scripting.ipynb` cells that swapped updated panels into the master figures. Those cells needed hardcoded `figs_layer_geometry` rects, a hand-typed input date, and a live VectorCraft window.
 
-Step 1 does not change: `PhoDibaPaper2024_FULL_ARCHIVE_*.ipynb` still writes panel SVGs into `UneditedSources/<Figure>/Inputs/<YYYY-MM-DD>/`.
-
-**Isolation:** everything here runs only on copies in `./figures`, made by `sync_figures.py`. Every path in `figure_manifest.toml` must resolve inside its `sandbox` (`figures/`), so a typo cannot reach the real Figures tree. `sync_figures.py` only reads the real tree. Nothing in `../VectorCraft_Scripting` is modified: its `src/` is imported as is.
+**Step 1 does not change.** `PhoDibaPaper2024_FULL_ARCHIVE_*.ipynb` still writes panel SVGs into `Figures/UneditedSources/<Figure>/Inputs/<YYYY-MM-DD>/`. Nothing here edits the notebook or the libraries that make the figures. Their output folders are only read, apart from the panel PDFs described under [How it works](#how-it-works).
 
 ## How it works
 
-- Every panel in a master is a **linked PDF**: a VectorCraft Placed Document named `slot:<name>`, linked to `<inputs>/<date>/<file>.pdf`.
-- The layout lives only in the master. The manifest lists which file goes in which slot, with no coordinates.
-- **Updating** is a headless `links.relink` to the newest *complete* dated folder. The result is then checked, the master backed up to `_BAK/` and swapped, and a before/after report written.
-- **SVG-only panels:** each is rendered once to a PDF beside its SVG by VectorCraft itself, which is the same rendering as placing the SVG. When art spills past the SVG page (for example a matplotlib legend), the page is fitted to the art so nothing is clipped.
+- **Slots.** Every generated panel in a master is a **linked PDF**: a VectorCraft Placed Document named `slot:<name>`, linked to `<inputs>/<date>/<file>.pdf`.
+  - The layout lives only in the master.
+  - `figure_manifest.toml` lists which file goes in which slot, with no coordinates.
+- **Updating** is a headless `links.relink` (`vectorcraft-cli`; no GUI) to the newest *usable* dated folder. A folder is usable when it is:
+  - **complete:** every slot file is present;
+  - **readable:** each SVG parses fully and each PDF has its header and `%%EOF`;
+  - **settled:** nothing in it changed for `--settle-minutes` (default 5), so a folder the notebook is still writing is not used.
+
+  A figure whose slots already show newer inputs is never stepped back to an older folder unless you pass `--date`.
+- **Each update** relinks into a temp copy beside the master, then checks it with `verify_master`:
+  - each slot is one visible, linked, current Placed Document;
+  - each link lies inside the tree;
+  - no other link of the master is missing.
+
+  Only then is the master backed up to `_BAK/` and swapped in. If any check fails, nothing is swapped.
+- **Symlinked masters.** For the S figures, `Figures/figS*.pdf` are symlinks into `UneditedSources/`. The swap writes the real file, so the symlink stays.
+- **SVG-only panels.** Each one is rendered once to a PDF beside its SVG, by VectorCraft itself. This is the same rendering as placing the SVG. When art spills past the SVG page (e.g. a matplotlib legend), the page is fitted to the art so nothing is clipped.
+- **Warnings that need a look:**
+  - a dated folder whose files were written on a different day than its name (the notebook's date is typed by hand);
+  - a newer folder that was skipped, and why;
+  - panels the notebook wrote that no slot uses;
+  - slot bounds that changed (upstream page size);
+  - Dropbox conflicted copies beside a master.
+
+## Trees
+
+`figure_manifest.toml` lists the 11 final figures (the `## Symlinked paths:` list in `FIGURES_FINAL_PREPUB_CHECKLIST.md`) once. Their paths are relative to a **tree**:
+
+| Tree | Root | Used when |
+|---|---|---|
+| `pilot` (default) | `./figures`, the copies made by `sync_figures.py` | always, unless `--tree real` |
+| `real` | the paper's `Figures` folder | only with `--tree real` |
+
+Every master, inputs folder and output path must resolve inside the chosen tree, or nothing runs.
+
+## Figure states
+
+| State | Meaning | Figures now |
+|---|---|---|
+| slotted | relinked by `update` / `build` | fig3, fig4, figS8 |
+| `hold = "<why>"` | slots defined, but a layout or content decision is pending; `build` verifies and exports the master as is, `migrate` still writes review copies | fig5, figS2, figS3, figS4 (reasons in the manifest) |
+| `static = true` | no generated panels; only verified and exported | fig1, fig2, figS1, figS6 (notes in the manifest) |
 
 ## Commands
 
-Run from this folder with the bridge's venv (`..\VectorCraft_Scripting\.venv`, Python 3.13):
+Run from this folder with the bridge's venv (`..\VectorCraft_Scripting\.venv`, Python 3.13). Add `--tree real` to act on the real `Figures` folder.
 
 ```powershell
-..\VectorCraft_Scripting\.venv\Scripts\python.exe sync_figures.py                       # copy masters + newest 2 dated Inputs per figure into .\figures
-..\VectorCraft_Scripting\.venv\Scripts\python.exe linked_figures.py status               # newest complete inputs, missing / unslotted files
-..\VectorCraft_Scripting\.venv\Scripts\python.exe linked_figures.py migrate --figures figS8          # one-time: writes <master>__LINKED_REVIEW.pdf + report
-..\VectorCraft_Scripting\.venv\Scripts\python.exe linked_figures.py migrate --figures figS8 --apply  # one-time: rewrites the (copied) master, backed up to _BAK/
-..\VectorCraft_Scripting\.venv\Scripts\python.exe linked_figures.py update               # every run after new outputs + sync
-..\VectorCraft_Scripting\.venv\Scripts\python.exe -m pytest -q tests                     # offline unit tests
+$py = "..\VectorCraft_Scripting\.venv\Scripts\python.exe"
+& $py linked_figures.py status                         # per figure: inputs folder it would use, skipped newer folders and why, warnings
+& $py linked_figures.py build                          # every run after new notebook outputs: update all, verify all, export
+& $py linked_figures.py verify                         # read-only check of every master as it stands
+& $py linked_figures.py layers --figures fig5          # panel-like objects in a master (to write slots)
+& $py linked_figures.py migrate --figures fig5         # one-time per figure: writes <master>__LINKED_REVIEW.pdf + report
+& $py linked_figures.py migrate --figures fig5 --apply # one-time: rewrites the master (backed up to _BAK/)
+& $py linked_figures.py update --figures fig4 --dry-run
+& $py sync_figures.py --refresh                        # refresh the pilot copies from the real tree
+& $py -m pytest -q tests                               # offline unit tests
 ```
+
+**`build`** writes these to `<tree>/_final/<YYYY-MM-DD>/`:
+- each finished master under its published name, plus a PNG preview;
+- `build.json`: every relinked panel's size and sha256, so the next build can say what changed;
+- `index.html`: one row per figure, with links to the before/after reports.
+
+It exits non-zero if any figure failed, and a failed figure is never swapped. A partial build (`--figures`) updates only its own rows in the day's record.
 
 Options:
 
-- **`sync_figures.py`:**
-  - `--dates N|all`: how many dated folders to copy per figure.
-  - `--refresh`: replace pilot copies that differ from the source. Old copies go to `figures/_replaced/<time>/`. By default, existing pilot files are kept, so a migrated pilot master survives a re-sync.
-  - `--dry-run`: report what would be copied; write nothing.
-- **`linked_figures.py`:**
-  - `--date YYYY-MM-DD`: pin the inputs folder.
-  - `--dry-run`: report what would happen; write nothing.
-  - `--rebuild-pdfs`: re-render panel PDFs from their SVGs.
+- `--figures k1 k2`: limit the run to these figures.
+- `--date YYYY-MM-DD`: pin the inputs folder. This also allows stepping back to an older folder.
+- `--settle-minutes N`: default 5; `0` turns the settle check off.
+- `--dry-run`: for `migrate` and `update`.
+- `--rebuild-pdfs`: re-render panel PDFs from their SVGs.
+- `--force`: write while VectorCraft is running. Without it, `update`, `build` and `migrate --apply` refuse to run, because a save in the app would overwrite the update.
 
-Reports (`before.png`, `after.png`, `report.html`, `report.json`) go to `reports/`. Close a master in the VectorCraft app before running `update` on it.
+`sync_figures.py` options:
+- `--dates N|all`: how many dated folders to copy per figure.
+- `--refresh`: replace pilot copies that differ from the source; old copies go to `figures/_replaced/<time>/`.
+- `--dry-run`.
 
-## Status
+Without `--refresh`, existing pilot files are kept, so a migrated pilot master survives a re-sync.
 
-- **figS8:** migrated and updated end to end on copies.
-- **Next candidates:** listed at the bottom of `figure_manifest.toml`.
-- **Moving to the real tree:** once trusted, point `sandbox` and the paths at the real `Figures` folder. That is one deliberate edit.
+## Moving a figure to the real tree
 
-`reports/_earlier_runs_in_real_tree/` holds the first S8 trials. They were run in the real Figures tree before this folder existed, and were moved here.
+Do these one figure at a time, in the order S8, 4, 3, then the held ones once each decision is made:
+
+1. **Review in the pilot.** Run `migrate --figures <k>`, then compare the review PDF and `reports/<time>_<k>_migrate-review/` with the original.
+2. **Migrate the real master.** Run `migrate --tree real --figures <k> --apply`. The original goes to `_BAK/<stem>_<time>_pre-migrate.pdf` beside it, so copying that back undoes the step.
+3. **Build.** From then on, `build --tree real` keeps the figure current.
+
+To release a held figure: fix the layout or content, remove its `hold` line, then go through steps 1–3.
+
+## Layout
+
+- `linked_figures.py`: the pipeline and its CLI.
+- `figure_manifest.toml`: the figure list.
+- `sync_figures.py`: makes the pilot copies.
+- `tests/`: offline tests. A fake `vectorcraft-cli` covers verification and the up-to-date/kept paths.
+- `figures/` and `reports/`: pilot copies and reports (git-ignored).
+- `reports/_earlier_runs_in_real_tree/`: the first S8 trials, which ran in the real tree before this folder existed.
