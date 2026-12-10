@@ -1,0 +1,45 @@
+# figure_manifest.toml -- which generated panel files go into which master figure (PILOT).
+#
+# Read by `python linked_figures.py {status|migrate|update}`. No coordinates live here: each master keeps its own
+# layout, and every panel in a master is a Placed Document named "slot:<name>" linked to
+# `<inputs>/<YYYY-MM-DD>/<file>.pdf` (built from `<file>.svg` with vectorcraft-cli when only the SVG exists).
+#
+# Paths are relative to this file. Every master and inputs folder must resolve inside `sandbox`, or nothing runs:
+# the pilot works only on the copies `sync_figures.py` makes, never on the real Figures tree.
+
+version = 1
+sandbox = "figures"
+reports_dir = "reports"
+
+
+[[figure]]
+key = "figS8"
+master = "figures/UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/figS8_EffectHeuristicFiltering_perTimeBin.pdf"
+inputs = "figures/UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/Inputs"
+# Produced by the notebook but deliberately not placed in this master (yet):
+ignore_files = ["ScatterOverTime_PBEs_perTimeBin_S8c"]
+# `migrate` deletes explicitly hidden objects whose names contain any of these (old replaced copies).
+purge_hidden_containing = [".svg"]
+
+  [[figure.slot]]
+  name = "S8a"
+  file = "ScatterOverTime_PBEs_perTimeBin_S8a"
+  legacy_name = "ScatterOverTime_PBEs_perTimeBin_S8a.svg"   # embedded panel that `migrate` replaces
+
+  [[figure.slot]]
+  name = "S8b"
+  file = "ScatterOverTime_PBEs_perTimeBin_S8b"
+  legacy_name = "ScatterOverTime_PBEs_perTimeBin_S8b.svg"
+
+  [[figure.slot]]
+  name = "S8_summary"
+  file = "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs"
+  legacy_name = "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs.svg"
+
+
+# Next candidates (not enabled; slot names from the masters' current layers):
+#   Artboard 4  (Figure 4):  ScatterOverTime_{Laps,PBEs}_perTimeBin.svg, Figure 4_SummaryStats_{Laps,PBEs}_perTimeBin.svg
+#                            (each has 2-3 same-named copies in the master; F4c outputs have no slot yet)
+#   figS3:                   ScatterOverTime_{Laps,PBEs}_perTimeBin.svg, Figure S3_SummaryStats_... (file name changed to _all_perTimeBin)
+#   Artboard 3  (Figure 3):  Fig3a.svg, Fig3b.svg, C_Data.svg
+#   Artboard 2  (Figure 2):  Fig2a.svg, Fig2b.svg

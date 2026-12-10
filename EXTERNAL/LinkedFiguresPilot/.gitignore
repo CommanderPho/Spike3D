@@ -1,0 +1,5 @@
+# Copies of the paper figures and generated reports: large, private, and reproducible with sync_figures.py
+figures/
+reports/
+__pycache__/
+.pytest_cache/
