@@ -506,3 +506,8 @@ EXTERNAL/VSCode_Workspaces/.change-clusters/clusters.json
 EXTERNAL/VSCode_Workspaces/.change-clusters/README.md
 **/_tmp_spatial_steps_*.png
 EXTERNAL/PhoDibaPaper2024Book/_heat_annot_debug.png
+
+.projectmem/events.jsonl
+.projectmem/watch.pid
+.projectmem/watch.log
+.projectmem/structure.json

@@ -1,0 +1,11 @@
+---
+description: Never run tests or smoke tests unless the user explicitly asks.
+alwaysApply: true
+---
+
+# No tests or smoke tests unless prompted
+
+Do not run tests, smoke tests, rendering checks, or throwaway verification scripts (e.g. `python -c ...` exercising changed code) unless the user explicitly asks for them.
+
+- Make the requested edit and stop; report what changed.
+- Only run something if the user explicitly asks you to test, verify, or run it.
