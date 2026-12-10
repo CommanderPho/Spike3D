@@ -5,14 +5,14 @@ named ``slot:<name>``, linked to ``<inputs>/<YYYY-MM-DD>/<file>.pdf``. Updating 
 ``links.relink`` to a newer dated folder: no hardcoded geometry, no live GUI, the layout stays in the master.
 
 Which files go into which master is listed once, in ``figure_manifest.toml`` (see :func:`load_manifest`). Its paths are
-relative to a *tree*: ``pilot`` (the copies in ``./figures`` that ``sync_figures.py`` makes; the default) or ``real``
-(the paper's ``Figures`` folder; only with ``--tree real``). Every master, inputs folder and output path must resolve
+relative to a *tree*: ``testing`` (the copies in ``./figures`` that ``sync_figures.py`` makes; the default) or ``deploy``
+(the paper's ``Figures`` folder; only with ``--tree deploy``). Every master, inputs folder and output path must resolve
 inside the chosen tree, or nothing runs.
 
 The notebook that writes the panels is never changed: a dated inputs folder is used only once it is *complete* (every
 slot file present and readable) and *settled* (nothing in it changed for ``--settle-minutes``).
 
-Subcommands (``python linked_figures.py <cmd> [--tree pilot|real] [--figures figS8 ...]``):
+Subcommands (``python linked_figures.py <cmd> [--tree testing|deploy] [--figures figS8 ...]``):
     status    read-only: per figure, the dated inputs folder an update would use, and why newer ones are skipped
     layers    read-only: the panel-like objects in each master (names, visibility, links), to write manifest slots
     migrate   one-time: replace each embedded panel with a linked PDF placed where the visible panel is,
@@ -139,7 +139,7 @@ class FigureSpec:
 class Manifest:
     path: Path
     root: Path  ## the manifest's folder
-    tree: str  ## which tree the figure paths resolve in ('pilot' or 'real')
+    tree: str  ## which tree the figure paths resolve in ('testing' or 'deploy')
     sandbox: Path  ## the tree's root: every master / inputs / output path must resolve inside it
     reports_dir: Path
     final_dir: Path
@@ -176,10 +176,10 @@ def parse_manifest(data: Mapping[str, Any], *, path: Path, tree: Optional[str] =
 
     ``[trees]`` maps tree names to root folders (relative to ``path``'s folder or absolute); figure paths are relative
     to the chosen tree's root. ``tree`` defaults to ``default_tree``, else the first tree. Without ``[trees]`` the one
-    tree is ``sandbox`` (default ``figures``), named ``pilot``.
+    tree is ``sandbox`` (default ``figures``), named ``testing``.
     """
     root: Path = Path(path).parent
-    trees: Dict[str, str] = {str(k): str(v) for k, v in (data.get('trees') or {}).items()} or {'pilot': str(data.get('sandbox') or 'figures')}
+    trees: Dict[str, str] = {str(k): str(v) for k, v in (data.get('trees') or {}).items()} or {'testing': str(data.get('sandbox') or 'figures')}
     tree = tree or str(data.get('default_tree') or next(iter(trees)))
     if tree not in trees:
         raise KeyError(f"unknown tree {tree!r}; manifest has {sorted(trees)}")
@@ -868,7 +868,7 @@ def write_report(client: VectorCraftClient, report_dir: Path, *, title: str, bef
 
 
 def _report_dir(manifest: Manifest, fig: FigureSpec, action: str) -> Path:
-    tree = '' if manifest.tree == 'pilot' else f'_{manifest.tree}'
+    tree = '' if manifest.tree == 'testing' else f'_{manifest.tree}'
     return manifest.reports_dir.joinpath(f"{datetime.now():%Y-%m-%d_%H%M%S}{tree}_{fig.key}_{action}")
 
 
@@ -1167,7 +1167,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog='python linked_figures.py', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('command', choices=('status', 'layers', 'migrate', 'update', 'verify', 'build'))
     parser.add_argument('--manifest', type=Path, default=None, help=f'default: {DEFAULT_MANIFEST}')
-    parser.add_argument('--tree', default=None, help="which tree the manifest's paths resolve in: 'pilot' (default) or 'real'")
+    parser.add_argument('--tree', default=None, help="which tree the manifest's paths resolve in: 'testing' (default) or 'deploy'")
     parser.add_argument('--figures', nargs='*', default=None, help='figure keys (default: all in the manifest)')
     parser.add_argument('--date', default=None, help='YYYY-MM-DD inputs folder (default: newest complete, settled one per figure)')
     parser.add_argument('--settle-minutes', type=float, default=DEFAULT_SETTLE_MINUTES, help=f'skip inputs folders changed less than this long ago (default {DEFAULT_SETTLE_MINUTES:g}; 0 disables)')

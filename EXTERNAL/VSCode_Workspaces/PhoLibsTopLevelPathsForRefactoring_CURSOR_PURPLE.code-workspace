@@ -15,6 +15,12 @@
         {
             "name": "neuropy",
             "path": "../../../NeuroPy"
+        },
+        {
+            "path": "C:/Users/pho/repos/PhoGlobusHelpers"
+        },
+        {
+            "path": "E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023"
         }
     ],
     "settings": {
@@ -308,7 +314,6 @@
             "**/templating"
         ],
         "cursorpyright.analysis.extraPaths": [],
-        "cursorpyright.analysis.logLevel": "Trace",
         "cursorpyright.analysis.stubPath": "",
         "versionStatusBar.extensionsToShow": [
             "ms-python.python",

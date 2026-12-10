@@ -36,8 +36,8 @@ This replaces **step 2** of the paper-figure workflow: the `VectorCraft_Scriptin
 
 | Tree | Root | Used when |
 |---|---|---|
-| `pilot` (default) | `./figures`, the copies made by `sync_figures.py` | always, unless `--tree real` |
-| `real` | the paper's `Figures` folder | only with `--tree real` |
+| `testing` (default) | `./figures`, the copies made by `sync_figures.py` | always, unless `--tree deploy` |
+| `deploy` | the paper's `Figures` folder | only with `--tree deploy` |
 
 Every master, inputs folder and output path must resolve inside the chosen tree, or nothing runs.
 
@@ -55,7 +55,7 @@ Run from this folder with either venv:
 - the bridge's: `..\VectorCraft_Scripting\.venv`, Python 3.13;
 - the activated `spike3d` one: `.venv` at the repo root, Python 3.9. It reads the manifest with `tomli`, the backport of the 3.11+ `tomllib`, which it already has.
 
-Add `--tree real` to act on the real `Figures` folder.
+Add `--tree deploy` to act on the real `Figures` folder.
 
 ```powershell
 $py = "..\VectorCraft_Scripting\.venv\Scripts\python.exe"
@@ -66,7 +66,7 @@ $py = "..\VectorCraft_Scripting\.venv\Scripts\python.exe"
 & $py linked_figures.py migrate --figures fig5         # one-time per figure: writes <master>__LINKED_REVIEW.pdf + report
 & $py linked_figures.py migrate --figures fig5 --apply # one-time: rewrites the master (backed up to _BAK/)
 & $py linked_figures.py update --figures fig4 --dry-run
-& $py sync_figures.py --refresh                        # refresh the pilot copies from the real tree
+& $py sync_figures.py --refresh                        # refresh the testing copies from the deploy tree
 & $py -m pytest -q tests                               # offline unit tests
 ```
 
@@ -93,13 +93,13 @@ Options:
 
 Without `--refresh`, existing pilot files are kept, so a migrated pilot master survives a re-sync.
 
-## Moving a figure to the real tree
+## Moving a figure to the deploy tree
 
 Do these one figure at a time, in the order S8, 4, 3, then the held ones once each decision is made:
 
-1. **Review in the pilot.** Run `migrate --figures <k>`, then compare the review PDF and `reports/<time>_<k>_migrate-review/` with the original.
-2. **Migrate the real master.** Run `migrate --tree real --figures <k> --apply`. The original goes to `_BAK/<stem>_<time>_pre-migrate.pdf` beside it, so copying that back undoes the step.
-3. **Build.** From then on, `build --tree real` keeps the figure current.
+1. **Review in the testing tree.** Run `migrate --figures <k>`, then compare the review PDF and `reports/<time>_<k>_migrate-review/` with the original.
+2. **Migrate the real master.** Run `migrate --tree deploy --figures <k> --apply`. The original goes to `_BAK/<stem>_<time>_pre-migrate.pdf` beside it, so copying that back undoes the step.
+3. **Build.** From then on, `build --tree deploy` keeps the figure current.
 
 To release a held figure: fix the layout or content, remove its `hold` line, then go through steps 1–3.
 
@@ -110,4 +110,4 @@ To release a held figure: fix the layout or content, remove its `hold` line, the
 - `sync_figures.py`: makes the pilot copies.
 - `tests/`: offline tests. A fake `vectorcraft-cli` covers verification and the up-to-date/kept paths.
 - `figures/` and `reports/`: pilot copies and reports (git-ignored).
-- `reports/_earlier_runs_in_real_tree/`: the first S8 trials, which ran in the real tree before this folder existed.
+- `reports/_earlier_runs_in_real_tree/`: the first S8 trials, which ran in the deploy tree before this folder existed.

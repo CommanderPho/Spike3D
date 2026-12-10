@@ -54,7 +54,7 @@ def test_parse_manifest_resolves_paths_in_the_tree(tmp_path: Path) -> None:
                                                   'slot': [{'name': 'S8a', 'file': 'a', 'legacy_name': 'a', 'legacy_kind': 'Group'}]}]}
     m = parse_manifest(data, path=tmp_path / 'figure_manifest.toml')
     fig = m.select(['figS8'])[0]
-    assert m.tree == 'pilot' and m.sandbox == tmp_path / 'figures'
+    assert m.tree == 'testing' and m.sandbox == tmp_path / 'figures'
     assert fig.master == tmp_path / 'figures' / 'Sources' / 'figS8.pdf'
     assert fig.inputs == tmp_path / 'figures' / 'Sources' / 'Inputs'
     assert fig.published_name == 'figS8.pdf'
@@ -67,10 +67,10 @@ def test_parse_manifest_resolves_paths_in_the_tree(tmp_path: Path) -> None:
 
 def test_parse_manifest_selects_tree(tmp_path: Path) -> None:
     real = tmp_path / 'RealFigures'
-    data = {'default_tree': 'pilot', 'trees': {'pilot': 'figures', 'real': str(real)}, 'figure': [_one_fig()]}
+    data = {'default_tree': 'testing', 'trees': {'testing': 'figures', 'deploy': str(real)}, 'figure': [_one_fig()]}
     assert parse_manifest(data, path=tmp_path / 'm.toml').select()[0].master == tmp_path / 'figures' / 'm.pdf'
-    m = parse_manifest(data, path=tmp_path / 'm.toml', tree='real')
-    assert m.tree == 'real' and m.select()[0].master == real / 'm.pdf' and m.final_dir == real / '_final'
+    m = parse_manifest(data, path=tmp_path / 'm.toml', tree='deploy')
+    assert m.tree == 'deploy' and m.select()[0].master == real / 'm.pdf' and m.final_dir == real / '_final'
     with pytest.raises(KeyError):
         parse_manifest(data, path=tmp_path / 'm.toml', tree='nope')
 
@@ -113,7 +113,7 @@ def test_manifest_refuses_reports_outside_root(tmp_path: Path) -> None:
 
 
 def test_shipped_manifest_parses_in_both_trees() -> None:
-    for tree in ('pilot', 'real'):
+    for tree in ('testing', 'deploy'):
         m = lf.load_manifest(tree=tree)
         keys = [f.key for f in m.figures]
         assert keys == ['fig1', 'fig2', 'fig3', 'fig4', 'fig5', 'figS1', 'figS2', 'figS3', 'figS4', 'figS6', 'figS8']

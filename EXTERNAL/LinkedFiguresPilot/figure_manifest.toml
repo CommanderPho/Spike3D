@@ -4,8 +4,8 @@
 # keeps its own layout, and every panel in a master is a Placed Document named "slot:<name>" linked to
 # `<inputs>/<YYYY-MM-DD>/<file>.pdf` (built from `<file>.svg` with vectorcraft-cli when only the SVG exists).
 #
-# Figure paths are relative to a tree root. `pilot` (the default) is the copy `sync_figures.py` makes in ./figures;
-# `real` is the paper's Figures folder and is used only with `--tree real`. Every master, inputs folder and output
+# Figure paths are relative to a tree root. `testing` (the default) is the copy `sync_figures.py` makes in ./figures;
+# `deploy` is the paper's Figures folder and is used only with `--tree deploy`. Every master, inputs folder and output
 # path must resolve inside the chosen tree, or nothing runs.
 #
 # The final figures are the ones under "## Symlinked paths:" in FIGURES_FINAL_PREPUB_CHECKLIST.md. Masters of the S
@@ -23,13 +23,13 @@
 #                         the embedded panel `migrate` replaces once
 
 version = 2
-default_tree = "pilot"
+default_tree = "testing"
 reports_dir = "reports"     # relative to this file
 final_dir = "_final"        # relative to the tree: `build` writes <final_dir>/<YYYY-MM-DD>/
 
 [trees]
-pilot = "figures"
-real = "E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures"
+testing = "figures"
+deploy = "E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures"
 
 
 [[figure]]
