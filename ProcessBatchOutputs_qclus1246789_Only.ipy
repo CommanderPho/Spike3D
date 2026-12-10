@@ -355,7 +355,13 @@ _ONLY_MODE_RECIPES: Dict[str, Dict] = {
         'should_freeze_pipeline_updates': False,
         'force_recompute_override_computations_includelist': ['directional_train_test_split'],
         'force_recompute_override_computation_kwargs_dict': {'directional_train_test_split': dict(should_filter_inactive_bins_before_split=False, min_num_spikes_per_bin_to_be_considered_active=1, min_num_unique_active_neurons_per_time_bin=1)},
-        'completion_fn_override_kwargs': dict(should_filter_inactive_bins_before_split=False, min_num_spikes_per_bin_to_be_considered_active=1, min_num_unique_active_neurons_per_time_bin=1, px_per_bin=10, event_gap_px=3, shuffle_z_threshold=1.96, split_PBEs_on_heuristic_subsequences=True, use_PBE_epochs_from_subsequences=True, keep_non_subsequence_PBEs_masked=True, masked_pbe_cmap='gray', export_spatial_subsequences=True, export_decoded_posteriors_h5=True),
+        'completion_fn_override_kwargs': dict(should_filter_inactive_bins_before_split=False, min_num_spikes_per_bin_to_be_considered_active=1, min_num_unique_active_neurons_per_time_bin=1, px_per_bin=10, event_gap_px=3, shuffle_z_threshold=1.96,
+            split_PBEs_on_heuristic_subsequences=True, use_PBE_epochs_from_subsequences=True,
+            keep_non_subsequence_PBEs_masked=True, masked_pbe_cmap='gray', 
+            export_spatial_subsequences=True,
+            spatial_subseq_steps_epoch_start_ts=[540.316],  # absolute parent wall-clock starts (preferred); legacy: spatial_subseq_steps_epoch_idxs=[86]
+            export_decoded_posteriors_h5=True, 
+        ),
         'description': 'final_run + DirectionalLaps/MergedDecoders/TrainTestSplit prereqs + figures_export_pbe_4decoder_pseudo2D_concat_completion_function (concatenated PBE 4-decoder posteriors + CoM rasters + heuristic subsequence pink strips + pseudo2D raw + 4-context marginals + cum context/soft occupancy; fixed px/bin; limegreen heuristic-shuffle-sig borders; also exports spatial/flow CSVs + matching parent-PBE (decoded_posteriors)_tbin-*.h5 into collected_outputs)',
     },
     'export_train_test_pos_err': {
