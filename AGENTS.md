@@ -51,11 +51,13 @@ answer for a fraction of the tokens a re-scan costs. This is not optional.
 - In plots, time axes should be shown in seconds and never use scientific notation.
 - For new plots/debug overlays, reuse the user's existing display conventions and previously tuned settings (label formatting, overlay styles, sizes) verbatim instead of inventing new styling.
 - New algorithm versions (e.g. v2 heuristics) must be iterative improvements alongside the existing version: don't break the pipeline or change existing outputs/metrics, and keep the user's own thresholds/parameters rather than substituting values from papers.
+- Shuffle significance uses the V2 heuristic by default. The primary shuffled metrics are the main-sequence values `ss2_mseq_len`, `ss2_mseq_tcov`, and `ss2_mseq_dtrav`; also store `ss2_sum_seq_len`, `ss2_sum_seq_tcov`, and `ss2_sum_seq_dtrav`, but do not use those sum metrics for significance.
+- Publication figures follow the PhoDiba2023 guidelines used by the other publication figures (6.5 in wide, fixed font sizes, and the shared figure constants).
 
 ## Learned Workspace Facts
 
 - The work environment is multi-repo: `Spike3D` (notebooks, `.ipy` batch scripts, uv `.venv`) alongside sibling repos `pyPhoCoreHelpers`, `pyPhoPlaceCellAnalysis`, and `NeuroPy`.
 - `pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py` is the staging area for in-development analysis/plotting code called from notebooks.
 - Batch pipelines are driven by `Spike3D/ProcessBatchOutputs_*.ipy` scripts, with per-session completion functions in `pyphoplacecellanalysis/General/Batch/BatchJobCompletion/UserCompletionHelpers/batch_user_completion_helpers.py`.
-- Batch runs on the Great Lakes ("GL") cluster with data on `/nfs/turbo/umms-kdiba` and working copies on scratch; results are copied between turbo and scratch.
+- Batch runs on the Great Lakes ("GL") cluster with data on `/nfs/turbo/umms-kdiba` and working copies on scratch; results are copied between turbo and scratch. A scratch-to-turbo session-pickle copy should happen once, not again on every later batch run.
 - Batch must never read or write the non-suffixed pickles (`loadedSessPickle.pkl`, `output/global_computation_results.pkl`); only custom-suffixed pickles (e.g. `_withNormalComputedReplays-qclu_[...]-frateThresh_2.0`) are used.

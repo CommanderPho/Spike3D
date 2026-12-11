@@ -15,6 +15,8 @@ Primary 3D Analysis Package
 - Primary spatial subsequence PNGs (_spatial_subsequences.png, _spatial_subsequences_dual_cmap.png) now use the V2 table when available; V1 is written as _V1.png / _V1_dual_cmap.png sidecars. callback spatial_subsequences_v2_dual_cmap_path aliases the unsuffixed primary when primary is v2. [batch_user_completion_helpers.py figures_export_pbe_4decoder_pseudo2D_concat]
 - GL V2 recompute stays two-step in ProcessBatchOutputs_qclus1246789_Only.ipy: --phases 12 recomputes shuffles (drop_previous on continued_run only) and heuristic scoring; --only figures_export_pbe_4decoder_pseudo2D_concat exports V2 spatial CSVs/figures. Shared PBE-concat kwargs now match the V2...
 - figures_export_pbe_4decoder_pseudo2D_concat still writes the spatial CSVs and PNGs. It uses SpatialSubsequences from the pipeline via SpatialSubsequencesResult.ensure_computed / export_csvs / align_epoch_idx_to_starts. force_recompute_spatial_subsequences=True rebuilds that result. The...
+- Posterior-flow trajectories are stored on SpatialSubsequences from the in-sample ripple decodes and written by SpatialSubsequencesResult.export_csvs as (posterior_flow_trajectories_df)_tbin-…. The PBE figure aligns that frame and no longer extracts or writes the CSV itself. [pyPhoPlaceCellAnalysis/src/pyphoplacecellanalysis/Analysis/Decoder/heuristic_replay_scoring.py]
+- Heuristic-v2 methods figure is plot_heuristic_v2_subsequence_schematic in PhoDiba2023Paper.py: one short example per rule, asserted against extract_spatial_subsequences(algorithm='v2') at production defaults. SVG under Figures/UneditedSources/Figure - Heuristic V2 Subsequence/. [pyPhoPlaceCellAnalysis/src/pyphoplacecellanalysis/SpecificResults/PhoDiba2023Paper.py]
 
 ## Notes
 - export_decoded_posteriors_h5 alongside current
@@ -37,6 +39,7 @@ Primary 3D Analysis Package
 - `EXTERNAL/LinkedFiguresPilot/sync_figures.py`
 - `pyproject.toml`
 - `uv.lock`
+- `pyPhoPlaceCellAnalysis/src/pyphoplacecellanalysis/Analysis/Decoder/heuristic_replay_scoring.py`
 - `2026-09-14_GreatlakesBatchRunInstructions.md`
 - `.cursor/plans/post-complete_globus_transfer_58336619.plan.md`
 - `.cursor/plans/epoch_browser_find_nearest_time_3b9712f5.plan.md`
@@ -48,7 +51,6 @@ Primary 3D Analysis Package
 - `EXTERNAL/LinkedFiguresPilot/tests/test_sync_figures.py`
 - `.claude/settings.local.json`
 - `scripts/copy_gen_scripts_logs.py`
-- `scripts/copy_collected_outputs.py`
 
 ## Open questions
 - None logged yet.
