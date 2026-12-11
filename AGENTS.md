@@ -49,6 +49,8 @@ answer for a fraction of the tokens a re-scan costs. This is not optional.
 - Single-use helpers should be nested inside their caller as `_subfn_*` functions placed at the top of the function body.
 - Prefer (private) `@classmethod`s on the owning class over top-level functions, and always use `@classmethod` instead of `@staticmethod`.
 - In plots, time axes should be shown in seconds and never use scientific notation.
+- For new plots/debug overlays, reuse the user's existing display conventions and previously tuned settings (label formatting, overlay styles, sizes) verbatim instead of inventing new styling.
+- New algorithm versions (e.g. v2 heuristics) must be iterative improvements alongside the existing version: don't break the pipeline or change existing outputs/metrics, and keep the user's own thresholds/parameters rather than substituting values from papers.
 
 ## Learned Workspace Facts
 
