@@ -127,6 +127,9 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --shuffle
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --shuffles 512 --phases 23
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --phases 012 ## clean run
 
+## V2 shuffle metrics: continued_run (1) discards previous shuffles and recomputes them; final_run (2) loads that global result and uses it (no second discard):
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-11 --computer GL --tbin 0.025 --phases 12 --shuffles 64
+
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --computer Apogee
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --computer Lab
 
@@ -654,10 +657,10 @@ print(f'cli --shuffles={_cli_args.shuffles!r} -> num_shuffles={num_shuffles}')
 # Per-phase overlay on `custom_user_completion_function_override_kwargs_dict` (shallow-merged per completion function in the phase loop). Omitted phases keep the shared defaults.
 phase_custom_user_completion_function_override_kwargs_dict_dict: Dict = {
     ProcessingScriptPhases.continued_run: {
-        'compute_and_export_session_epoch_score_shuffles_completion_function': dict(should_purge_existing_shuffled_result=True), ## drops all loaded shuffles from curr_active_pipeline and re-computes them
+        'compute_and_export_session_epoch_score_shuffles_completion_function': dict(should_skip_previous_saved_shuffles=True, should_purge_existing_shuffled_result=True), ## continued_run is the shuffle compute: discard loaded shuffles and recompute
     },
     ProcessingScriptPhases.final_run: {
-        'compute_and_export_session_epoch_score_shuffles_completion_function': dict(should_purge_existing_shuffled_result=True), ## drops all loaded shuffles from curr_active_pipeline and re-computes them fresh
+        'compute_and_export_session_epoch_score_shuffles_completion_function': dict(should_skip_previous_saved_shuffles=True, should_purge_existing_shuffled_result=False), ## final_run uses the shuffles saved by continued_run; do not load older standalone pkls
         },
 
 }
@@ -686,10 +689,10 @@ force_recompute_override_computation_kwargs_dict = {
     'directional_decoders_evaluate_epochs': {'should_skip_radon_transform': True, 'n_jobs': 1},
     'rank_order_shuffle_analysis': {'num_shuffles': num_shuffles, 'skip_laps': False, 'minimum_inclusion_fr_Hz':minimum_inclusion_fr_Hz, 'included_qclu_values':included_qclu_values},
     'epoch_score_shuffle_analysis': dict(num_shuffles=num_shuffles,
-                                        #    drop_previous_result_and_compute_fresh=True,
-                                            drop_previous_result_and_compute_fresh=drop_previous_result_and_compute_fresh,
+                                            drop_previous_result_and_compute_fresh=False, # continued_run overrides this to True in the phase loop; final/figure keep the saved shuffles
                                             enable_heuristic_shuffle_scoring=True,
                                             enable_radon_shuffle_scoring=True,
+                                            enable_spatial_v2_shuffle_scoring=True,
                                           ),
     'non_PBE_epochs_results': dict(epochs_decoding_time_bin_size=ripple_decoding_time_bin_size, frame_divide_bin_size = 10.0, training_data_portion = 9.0/10.0,
                                 compute_1D=True, compute_2D=False,
@@ -710,7 +713,7 @@ custom_user_completion_function_override_kwargs_dict = {
     # 'compute_and_export_session_instantaneous_spike_rates_completion_function': dict(instantaneous_time_bin_size_seconds_list=[0.001, 1000.0], epoch_handling_mode='UseAllEpochsMode', save_hdf=True, save_pickle=True, save_across_session_hdf=False),
     'compute_and_export_session_instantaneous_spike_rates_completion_function': dict(instantaneous_time_bin_size_seconds_list=[1000.0], epoch_handling_mode='UseAllEpochsMode', save_hdf=True, save_pickle=True, save_across_session_hdf=False),
     'compute_and_export_session_extended_placefield_peak_information_completion_function': dict(save_csv=True, save_json=False),
-    'compute_and_export_session_epoch_score_shuffles_completion_function': dict(should_skip_previous_saved_shuffles=True, should_purge_existing_shuffled_result=True, with_data_name=None, num_shuffles=num_shuffles, enable_heuristic_shuffle_scoring=True, enable_radon_shuffle_scoring=True), # purge+recompute with radon; do not load prior shuffle pkls
+    'compute_and_export_session_epoch_score_shuffles_completion_function': dict(should_skip_previous_saved_shuffles=True, should_purge_existing_shuffled_result=False, with_data_name=None, num_shuffles=num_shuffles, enable_heuristic_shuffle_scoring=True, enable_radon_shuffle_scoring=True, enable_spatial_v2_shuffle_scoring=True), # use the continued_run shuffles; continued_run overrides purge=True. Do not load prior standalone shuffle pkls
     # 'perform_sweep_decoding_time_bin_sizes_marginals_dfs_completion_function': dict(save_hdf=True, desired_shared_decoding_time_bin_sizes=None, custom_all_param_sweep_options=None, additional_session_context=None),
     'perform_sweep_decoding_time_bin_sizes_marginals_dfs_completion_function': dict(save_hdf=True, desired_shared_decoding_time_bin_sizes=[ripple_decoding_time_bin_size], custom_all_param_sweep_options=None, additional_session_context=None), # only decode the active tbin; do not re-decode other tbins (their globals already exist at their own -tbin_{N}ms)
     'compute_and_export_session_trial_by_trial_performance_completion_function': dict(active_laps_decoding_time_bin_size=ripple_decoding_time_bin_size),
@@ -868,7 +871,16 @@ for active_phase in phases_to_generate:
             **shared_batch_session_completion_handler_kwargs,
         }
 
-    active_phase_dict['force_recompute_override_computation_kwargs_dict'] = force_recompute_override_computation_kwargs_dict
+    _phase_force_recompute_kwargs = deepcopy(force_recompute_override_computation_kwargs_dict)
+    if active_phase.value == ProcessingScriptPhases.continued_run.value:
+        _phase_includelist_for_shuffles = active_phase_dict['extended_computations_include_includelist']
+        if 'epoch_score_shuffle_analysis' not in _phase_includelist_for_shuffles:
+            _phase_includelist_for_shuffles.append('epoch_score_shuffle_analysis')
+        _epoch_score_kwargs = dict(_phase_force_recompute_kwargs.get('epoch_score_shuffle_analysis', {}))
+        _epoch_score_kwargs['drop_previous_result_and_compute_fresh'] = True ## discard previous shuffles and recompute on the compute (continued) run
+        _phase_force_recompute_kwargs['epoch_score_shuffle_analysis'] = _epoch_score_kwargs
+        print(f'{active_phase.name}: epoch_score_shuffle_analysis drop_previous_result_and_compute_fresh=True (discard previous shuffles and recompute)')
+    active_phase_dict['force_recompute_override_computation_kwargs_dict'] = _phase_force_recompute_kwargs
     active_phase_dict['override_parameters_flat_keypaths_dict'] = override_parameters_flat_keypaths_dict
     _phase_custom_user_completion_function_override_kwargs_dict = deepcopy(custom_user_completion_function_override_kwargs_dict)
     _phase_kwarg_overrides: Dict = phase_custom_user_completion_function_override_kwargs_dict_dict.get(active_phase, {})
@@ -888,6 +900,11 @@ for active_phase in phases_to_generate:
         if _only_key is not None and ('force_recompute_override_computations_includelist' in _ONLY_MODE_RECIPES[_only_key]):
             active_phase_dict['force_recompute_override_computations_includelist'] = list(_ONLY_MODE_RECIPES[_only_key]['force_recompute_override_computations_includelist'])
             print(f'--only={_only_key!r}: force_recompute_override_computations_includelist={active_phase_dict["force_recompute_override_computations_includelist"]}')
+        if active_phase.value != ProcessingScriptPhases.continued_run.value:
+            _force_names = active_phase_dict.get('force_recompute_override_computations_includelist', None)
+            if (_force_names is not None) and ('epoch_score_shuffle_analysis' in _force_names):
+                active_phase_dict['force_recompute_override_computations_includelist'] = [a_name for a_name in _force_names if a_name != 'epoch_score_shuffle_analysis']
+                print(f'{active_phase.name}: epoch_score_shuffle_analysis kept from the continued_run global result (not force-recomputed)')
         active_phase_dict['should_save_local_pipeline_pkl'] = False
         active_phase_dict['skip_save_on_initial_load'] = True
 

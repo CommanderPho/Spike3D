@@ -9,7 +9,8 @@ Primary 3D Analysis Package
 - No issues logged yet.
 
 ## Decisions
-- Shuffle significance now also scores each shuffle with SpatialSubsequenceExtraction algorithm='v2' (compute_shuffle_v2_score_arrays -> ss2_* metrics, 0 when no runs), on by default via enable_spatial_v2_shuffle_scoring; v1-era heuristic metrics kept alongside. ss2_*_z included in batch heuristic...
+- V2 shuffle significance uses only ss2_mseq_len/tcov/dtrav (longest kept run). ss2_sum_seq_* and the six older ss2_* stay computed and z-scored, including overlays, but are excluded from the significance test. enable_spatial_v2_shuffle_scoring stays default-on; no runs score 0. [pyPhoPlaceCellAnalysis/src/pyphoplacecellanalysis/Analysis/Decoder/heuristic_replay_scoring.py]
+- Batch shuffle recompute is continued_run only: epoch_score_shuffle_analysis is added there with drop_previous_result_and_compute_fresh=True. final_run and figure_run do not force-recompute it and do not purge, so they use the continued_run global result. Chain with --phases 12. [Spike3D/ProcessBatchOutputs_qclus1246789_Only.ipy]
 
 ## Notes
 - post-hoc copy Globus scripts
