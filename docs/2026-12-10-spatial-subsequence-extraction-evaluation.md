@@ -1,6 +1,8 @@
 
 # Evaluation: SpatialSubsequenceExtraction heuristic (2026-12-10)
 
+> **Status (later on 2026-12-10):** Option A has been implemented as `algorithm='v2'`. v1 is unchanged. See [2026-12-10-spatial-subsequence-v2.md](2026-12-10-spatial-subsequence-v2.md) for how v2 works and which failure modes it fixes, with v1-vs-v2 figures. The raw `SubsequencesPartitioningResult` partition also fixes F6 and F8–F11, behind a legacy switch.
+
 Target: `pyPhoPlaceCellAnalysis/src/pyphoplacecellanalysis/Analysis/Decoder/heuristic_replay_scoring.py`,
 class `SpatialSubsequenceExtraction` (`extract_spatial_subsequences`, `_mask_long_stationary_runs`, `_finite_segments`,
 `_runs_for_decoder`, `_joint_merge_runs`) plus the `SubsequencesPartitioningResult` it calls
