@@ -293,8 +293,8 @@ phase_any_run_custom_user_completion_functions_dict_dict = {
     },
 }
 # --only recipes: applied later as a non-destructive overlay (default phase dict above stays the source of truth for normal runs).
-# Shared SLURM envelope for all --only modes (lighter than full final_run: 12h / ~82GB):
-_ONLY_MODE_SLURM_DEFAULTS: Dict = dict(slurm_time='3:00:00', slurm_mem='40000m', should_use_largemem=False)
+# Shared SLURM envelope for all --only modes (shorter than full final_run: 12h / ~82GB; mem matches full run since 40GB OOM'd):
+_ONLY_MODE_SLURM_DEFAULTS: Dict = dict(slurm_time='3:00:00', slurm_mem='82000m', should_use_largemem=False)
 _ONLY_MODE_RECIPES: Dict[str, Dict] = {
     'export_decoded_posteriors_h5': {
         'completion_fn_name': 'save_custom_session_files_completion_function',
