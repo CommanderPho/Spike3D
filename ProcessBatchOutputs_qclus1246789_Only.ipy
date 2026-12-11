@@ -363,11 +363,13 @@ _ONLY_MODE_RECIPES: Dict[str, Dict] = {
             keep_non_subsequence_PBEs_masked=True, masked_pbe_cmap='gray', 
             export_spatial_subsequences=True,
             export_spatial_subsequences_v2=True,  # default; set False to skip v2 (requires export_spatial_subsequences=True)
+            context_switch_spatial_algorithm='v2',  # gate context-switch phenotypes + overlay with the v2 spatial table (falls back to v1 if v2 missing)
+            drop_redundant_spatial_runs=True,  # ignore v2 runs flagged redundant_with when counting concurrency / gating
             # spatial_subsequences_v2_params=dict(min_spikes_per_bin=2, min_active_cells_per_bin=2, min_mass_share=0.2, max_speed_cm_per_s=2400.0, max_stationary_duration_s=0.1, min_displacement_cm=25.0, min_duration_s=0.06, min_abs_linear_fit_r=0.5, min_joint_overlap_frac=0.5, redundant_map_corr=0.8),  # v2-only overrides (values shown = DEFAULT_SUBSEQUENCE_PARAMS_V2)
             spatial_subseq_steps_epoch_start_t_dict={'kdiba_gor01_two_2006-6-12_16-53-46': 540.316},  # session_key -> absolute parent wall-clock start(s); values may be float or list
             export_decoded_posteriors_h5=False, 
         ),
-        'description': 'final_run + DirectionalLaps/MergedDecoders/TrainTestSplit prereqs + figures_export_pbe_4decoder_pseudo2D_concat_completion_function (concatenated PBE 4-decoder posteriors + CoM rasters + heuristic subsequence pink strips + pseudo2D raw + 4-context marginals + cum context/soft occupancy; fixed px/bin; limegreen heuristic-shuffle-sig borders; also exports spatial (v1 + v2) / flow CSVs, `_spatial_subsequences_V2_dual_cmap.png` + `_spatial_subsequences_V1_vs_V2_comparison.png`, + matching parent-PBE (decoded_posteriors)_tbin-*.h5 into collected_outputs)',
+        'description': 'final_run + DirectionalLaps/MergedDecoders/TrainTestSplit prereqs + figures_export_pbe_4decoder_pseudo2D_concat_completion_function (concatenated PBE 4-decoder posteriors + CoM rasters + heuristic subsequence pink strips + pseudo2D raw + 4-context marginals + cum context/soft occupancy; fixed px/bin; limegreen heuristic-shuffle-sig borders; also exports spatial (v1 + v2) / flow CSVs, context-switch gated with v2 + drop_redundant, `_spatial_subsequences_V2_dual_cmap.png` + `_spatial_subsequences_V1_vs_V2_comparison.png`, + matching parent-PBE (decoded_posteriors)_tbin-*.h5 into collected_outputs)',
     },
     'export_train_test_pos_err': {
         'completion_fn_name': 'compute_and_export_kdiba_train_test_position_error_completion_function',

@@ -602,7 +602,7 @@ def downstream_figure(out_name: str) -> Path:
             if (r_i > 0) and (c_i > 0) and (cells[r_i - 1][c_i] != cells[0][c_i]):
                 cell.set_facecolor('#fde0dd')
     fig.suptitle('How v2\'s redundancy flag reaches downstream analyses (classify_both_methods phenotype; compute_multi_template_replay RE class)\n'
-        'Off by default: pass drop_redundant_spatial_runs=True to count a duplicated path once. Pink = differs from v1.', fontsize=11)
+        'drop_redundant_spatial_runs=True (default) counts a duplicated path once. Pink = differs from v1.', fontsize=11)
     out_path = OUT_DIR / out_name
     fig.savefig(out_path, dpi=130, facecolor='white')
     plt.close(fig)
