@@ -365,11 +365,257 @@ def step_figure(out_name: str) -> Path:
     return out_path
 
 
+# ==================================================================================================================== #
+# Per-run metrics and evidence                                                                                          #
+# ==================================================================================================================== #
+## Gaussian posteriors (width in cm) so the PLI score varies; NaN = uniform column. Bin 7 is a 1-bin flicker.
+METRIC_TRACE: List[float] = [nan, 70, 82, 95, 91, 104, 118, 230, 131, 145, 158, 170, 165, nan]
+METRIC_WIDTHS: List[float] = [0, 5, 6, 4, 7, 5, 9, 6, 5, 11, 6, 5, 7, 0]
+METRIC_SPIKE_RATES: List[float] = [0.05, 0.3, 0.35, 0.25, 0.3, 0.4, 0.2, 0.3, 0.35, 0.15, 0.3, 0.35, 0.3, 0.05]  # per cell per bin, 40 cells
+METRIC_MASS_SHARE: List[float] = [0.3, 0.7, 0.8, 0.75, 0.65, 0.85, 0.6, 0.4, 0.8, 0.7, 0.75, 0.85, 0.8, 0.3]
+
+
+def gaussian_posterior(trace: List[float], widths: List[float]) -> np.ndarray:
+    P = np.full((len(X_CENTERS), len(trace)), 1.0 / len(X_CENTERS))
+    for j, (v, w) in enumerate(zip(trace, widths)):
+        if np.isfinite(v):
+            col = np.exp(-0.5 * ((X_CENTERS - float(v)) / float(w)) ** 2)
+            P[:, j] = col / col.sum()
+    return P
+
+
+def metrics_figure(out_name: str) -> Path:
+    n_t = len(METRIC_TRACE)
+    P = gaussian_posterior(METRIC_TRACE, METRIC_WIDTHS)
+    spk = np.random.default_rng(3).poisson(np.tile(np.asarray(METRIC_SPIKE_RATES), (40, 1))).astype(float)
+    mass = np.asarray(METRIC_MASS_SHARE, dtype=float)
+    common = dict(decoder_track_length_by_decoder={'long_LR': TRACK_LEN}, return_debug=True)
+    edges = np.arange(n_t + 1) * DT
+    df1, dbg1 = S.extract_spatial_subsequences({'long_LR': P}, {'long_LR': X_EDGES}, edges, 0.0, n_t * DT, algorithm='v1', **common)
+    df2, dbg2 = S.extract_spatial_subsequences({'long_LR': P}, {'long_LR': X_EDGES}, edges, 0.0, n_t * DT, algorithm='v2', spike_count_by_decoder={'long_LR': spk}, mass_share_by_decoder={'long_LR': mass}, **common)
+    assert len(df2) == 1, df2
+    row = df2.iloc[0]
+    raw = np.asarray(dbg2['raw_map_by_decoder']['long_LR'], dtype=float)
+    reason = np.asarray(dbg2['reason_by_decoder']['long_LR'], dtype=object)
+    members = np.arange(int(row['start_bin']), int(row['end_bin']) + 1)
+    members = members[reason[members] == 'kept']
+    centers = 0.5 * (edges[:-1] + edges[1:])
+    x = raw[members]
+    t_ms = 1e3 * centers
+
+    fig = plt.figure(figsize=(14.0, 8.6))
+    gs = GridSpec(3, 2, figure=fig, width_ratios=[1.7, 1.0], height_ratios=[2.6, 0.9, 0.9], hspace=0.35, wspace=0.14, top=0.92, bottom=0.07, left=0.06, right=0.985)
+    ax = fig.add_subplot(gs[0, 0])
+    ax_pli = fig.add_subplot(gs[1, 0], sharex=ax)
+    ax_ev = fig.add_subplot(gs[2, 0], sharex=ax)
+    ax_tab = fig.add_subplot(gs[:, 1])
+    t_edges_ms = 1e3 * edges
+
+    ## (a) posterior, members, flicker, fitted line and the geometric metrics
+    ax.imshow(P, origin='lower', aspect='auto', interpolation='nearest', cmap='Greys', extent=(t_edges_ms[0], t_edges_ms[-1], X_EDGES[0], X_EDGES[-1]), vmin=0.0, vmax=float(np.nanmax(P)) * 0.9)
+    ax.plot(t_ms[members], x, '-o', color=DIR_COLORS[1], linewidth=2.0, markersize=4.5, zorder=4, label='member bins (MAP)')
+    flick_bins = np.flatnonzero(reason == 'intr')
+    ax.scatter(t_ms[flick_bins], raw[flick_bins], s=60, color=FLICK_COLOR, marker='D', zorder=5, label='flicker inside the run (intrusion, not a member)')
+    slope, intercept = np.polyfit(t_ms[members], x, 1)
+    tt = np.array([t_ms[members[0]], t_ms[members[-1]]])
+    ax.plot(tt, slope * tt + intercept, '--', color='0.15', linewidth=1.2, zorder=3, label=f'least-squares line (linear_fit_r = {row["linear_fit_r"]:+.3f})')
+    ## span: min..max of members (right side); displacement: first -> last (left side)
+    x_right = t_edges_ms[-1] - 6.0
+    ax.annotate('', xy=(x_right, float(np.max(x))), xytext=(x_right, float(np.min(x))), arrowprops=dict(arrowstyle='<->', color='#2ca02c', lw=1.8))
+    ax.text(x_right - 6.0, 0.5 * (np.max(x) + np.min(x)), f'span_cm\n{row["span_cm"]:.1f}', color='#2ca02c', ha='right', va='center', fontsize=8, fontweight='bold')
+    ax.hlines([float(np.max(x)), float(np.min(x))], t_ms[members].min(), x_right, colors='#2ca02c', linestyles=':', linewidth=0.9)
+    x_left = t_edges_ms[0] + 8.0
+    ax.annotate('', xy=(x_left, float(x[-1])), xytext=(x_left, float(x[0])), arrowprops=dict(arrowstyle='-|>', color='#9467bd', lw=1.8))
+    ax.text(x_left + 3.0, 0.5 * (x[0] + x[-1]) + 30.0, f'displacement_cm\n|last - first| = {row["displacement_cm"]:.1f}', color='#9467bd', ha='left', va='center', fontsize=8, fontweight='bold')
+    ax.hlines([float(x[0]), float(x[-1])], x_left, [t_ms[members[0]], t_ms[members[-1]]], colors='#9467bd', linestyles=':', linewidth=0.9)
+    ## largest step between consecutive members
+    steps = np.abs(np.diff(x))
+    k = int(np.argmax(steps))
+    ax.plot(t_ms[members[k:k + 2]], x[k:k + 2], color='#d62728', linewidth=3.5, alpha=0.55, zorder=3)
+    ax.annotate(f'max_step_cm = {row["max_step_cm"]:.1f}', xy=(np.mean(t_ms[members[k:k + 2]]), np.mean(x[k:k + 2])), xytext=(np.mean(t_ms[members[k:k + 2]]) + 10.0, np.mean(x[k:k + 2]) - 55.0),
+        fontsize=8, color='#d62728', arrowprops=dict(arrowstyle='-', color='#d62728'))
+    ## the small backtracks the path length includes
+    ax.text(t_ms[members[3]], x[3] - 18.0, f'backtrack {x[2] - x[3]:.1f} cm\n(< same_thresh_cm: same leg)', fontsize=7, ha='center', va='top', color='0.25')
+    ax.text(t_ms[members[-1]], x[-1] + 14.0, f'retreat {x[-2] - x[-1]:.1f} cm', fontsize=7, ha='center', va='bottom', color='0.25')
+    ## duration: start edge of the first member to the stop edge of the last
+    y_dur = X_EDGES[0] + 10.0
+    ax.annotate('', xy=(1e3 * float(row['end_t']), y_dur), xytext=(1e3 * float(row['start_t']), y_dur), arrowprops=dict(arrowstyle='<->', color='0.2', lw=1.5))
+    ax.text(1e3 * 0.5 * (row['start_t'] + row['end_t']), y_dur + 4.0, f'duration_s = end_t - start_t = {1e3 * row["duration_s"]:.0f} ms', ha='center', va='bottom', fontsize=8)
+    ax.set_ylabel('position (cm)', fontsize=8)
+    ax.set_ylim(X_EDGES[0], X_EDGES[-1])
+    ax.legend(loc='upper left', fontsize=7.5, frameon=True, framealpha=0.9)
+    ax.set_title('a. One v2 run: geometric metrics are computed on member bins only (the flicker is excluded)', loc='left', fontsize=9.5)
+    ax.tick_params(labelsize=7, labelbottom=False)
+
+    ## (b) PLI score
+    score = np.asarray(dbg2['score_by_decoder']['long_LR'], dtype=float)
+    bar_colors = [REASON_COLORS['pli'] if (r == 'pli') else (FLICK_COLOR if r == 'intr' else '#9ecae1') for r in reason]
+    ax_pli.bar(t_ms, score, width=1e3 * DT * 0.85, color=bar_colors, edgecolor='none')
+    ax_pli.axhline(float(dbg2['position_like_score_cutoff']), color=REASON_COLORS['pli'], linestyle='--', linewidth=1.0)
+    ax_pli.text(t_edges_ms[-1], float(dbg2['position_like_score_cutoff']) + 0.02, 'cutoff 0.55', ha='right', va='bottom', fontsize=7, color=REASON_COLORS['pli'])
+    ax_pli.hlines(float(row['mean_pli_score']), t_ms[members[0]], t_ms[members[-1]], colors='k', linewidth=1.6)
+    ax_pli.text(t_ms[members[0]], float(row['mean_pli_score']) + 0.04, f'mean_pli_score {row["mean_pli_score"]:.3f} (member bins)', va='bottom', fontsize=7.5)
+    ax_pli.set_ylim(0.0, 1.0)
+    ax_pli.set_ylabel('PLI score', fontsize=8)
+    ax_pli.set_title('b. Position-likeness per bin (purple = gated out; wider posteriors score lower)', loc='left', fontsize=9.5)
+    ax_pli.tick_params(labelsize=7, labelbottom=False)
+
+    ## (c) evidence: active cells (bars) and pseudo2D mass share (line)
+    ev = dbg2['evidence_by_decoder']['long_LR']
+    active = np.asarray(ev['active_cells'], dtype=float)
+    ax_ev.bar(t_ms, active, width=1e3 * DT * 0.85, color=['#c7e9c0' if (r == 'kept') else '0.85' for r in reason], edgecolor='none')
+    ax_ev.hlines(float(row['mean_active_cells']), t_ms[members[0]], t_ms[members[-1]], colors='#238b45', linewidth=1.6)
+    ax_ev.text(t_ms[members[0]], 0.6, f'mean_active_cells {row["mean_active_cells"]:.1f}', ha='left', va='bottom', fontsize=7.5, color='#238b45', fontweight='bold')
+    ax_ev.set_ylabel('active cells', fontsize=8, color='#238b45')
+    ax_mass = ax_ev.twinx()
+    ax_mass.plot(t_ms, np.asarray(ev['mass_share'], dtype=float), '-o', color='#636363', markersize=3, linewidth=1.0)
+    ax_mass.hlines(float(row['mean_mass_share']), t_ms[members[0]], t_ms[members[-1]], colors='k', linestyles='--', linewidth=1.3)
+    ax_mass.text(t_ms[members[-1]], 0.04, f'mean_mass_share {row["mean_mass_share"]:.2f} (dashed)', ha='right', va='bottom', fontsize=7.5, fontweight='bold')
+    ax_mass.set_ylim(0.0, 1.05)
+    ax_mass.set_ylabel('pseudo2D mass share', fontsize=8)
+    ax_mass.tick_params(labelsize=7)
+    ax_ev.set_title('c. Evidence (reported, not gated by default): spikes from decoder_results.spkcount, share of the joint pseudo2D posterior', loc='left', fontsize=9.5)
+    ax_ev.set_xlabel('time in PBE (ms)', fontsize=8)
+    ax_ev.tick_params(labelsize=7)
+    ax_ev.set_xlim(t_edges_ms[0], t_edges_ms[-1])
+
+    ## (d) the v1 vs v2 rows for this trace
+    ax_tab.axis('off')
+    v1_rows = [f'{int(r["start_bin"])}-{int(r["end_bin"])}' for _, r in df1.iterrows()]
+    cell_rows = [
+        ('runs found', f'{len(df1)}: bins {", ".join(v1_rows)}', f'1: bins {int(row["start_bin"])}-{int(row["end_bin"])}'),
+        ('n_member_bins', ' + '.join(str(int(v)) for v in df1['n_member_bins']), f'{int(row["n_member_bins"])}'),
+        ('n_intrusion_bins', ' + '.join(str(int(v)) for v in df1['n_intrusion_bins']), f'{int(row["n_intrusion_bins"])} (the flicker)'),
+        ('total_distance_traveled', ' + '.join(f'{v:.1f}' for v in df1['total_distance_traveled']), f'{row["total_distance_traveled"]:.1f} (path length)'),
+        ('track_coverage_score', ' + '.join(f'{v:.3f}' for v in df1['track_coverage_score']), f'{row["track_coverage_score"]:.3f} (span / 214 cm)'),
+        ('displacement_cm', '-', f'{row["displacement_cm"]:.1f}'),
+        ('span_cm', '-', f'{row["span_cm"]:.1f}'),
+        ('duration_s', '-', f'{row["duration_s"]:.3f}'),
+        ('speed_cm_per_s', '-', f'{row["speed_cm_per_s"]:.0f} (displacement / duration)'),
+        ('linear_fit_r', '-', f'{row["linear_fit_r"]:+.3f}'),
+        ('max_step_cm', '-', f'{row["max_step_cm"]:.1f}'),
+        ('mean_pli_score', '-', f'{row["mean_pli_score"]:.3f}'),
+        ('mean_active_cells', '-', f'{row["mean_active_cells"]:.1f}'),
+        ('mean_mass_share', '-', f'{row["mean_mass_share"]:.3f}'),
+    ]
+    tab = ax_tab.table(cellText=[list(r) for r in cell_rows], colLabels=['column', 'v1', 'v2'], loc='upper center', cellLoc='left', colLoc='left', colWidths=[0.31, 0.29, 0.40])
+    tab.auto_set_font_size(False)
+    tab.set_fontsize(7.5)
+    tab.scale(1.0, 1.55)
+    for (r_i, c_i), cell in tab.get_celld().items():
+        cell.set_edgecolor('0.8')
+        if r_i == 0:
+            cell.set_facecolor('0.92')
+            cell.set_text_props(fontweight='bold')
+    ax_tab.set_title('d. The same trace in v1 and v2 (default parameters)', loc='left', fontsize=9.5)
+    ax_tab.text(0.0, 0.03, 'v1 cuts the run at the flicker: bins 7-8 are too short,\nso the 230 cm flicker and the 131 cm bin after it are lost,\nand the event is reported as two shorter runs.\n\n'
+        'v2 sets the flicker aside, keeps one 11-bin run,\nand reports its displacement, span, duration, speed,\nfit and evidence.', transform=ax_tab.transAxes, fontsize=8, va='bottom', ha='left')
+    fig.suptitle('What v2 reports for each run (synthetic Gaussian posteriors; 25 ms bins; 40 cells)', fontsize=12)
+    out_path = OUT_DIR / out_name
+    fig.savefig(out_path, dpi=130, facecolor='white')
+    plt.close(fig)
+    return out_path
+
+
+# ==================================================================================================================== #
+# Redundancy flag -> downstream phenotypes / RE classes                                                                 #
+# ==================================================================================================================== #
+_RAMP = list(np.linspace(60.0, 200.0, 12))
+DOWNSTREAM_CASES: List[Dict[str, Any]] = [
+    dict(title='1. One decoder', traces={'long_LR': _RAMP}),
+    dict(title='2. long_LR and long_RL decode the same path', traces={'long_LR': _RAMP, 'long_RL': [v + 3.0 for v in _RAMP]}),
+    dict(title='3. Two tracks, two different paths', traces={'long_LR': _RAMP, 'short_RL': list(np.linspace(220.0, 80.0, 12))}),
+]
+
+
+def downstream_tables() -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Dict[str, Dict[int, Tuple[str, str]]]]:
+    """v1 / v2 tables for DOWNSTREAM_CASES (one epoch each) and the phenotype / RE class each downstream setting assigns."""
+    from pyphoplacecellanalysis.Analysis.Decoder import pbe_traj_phenotypes as PT
+    sess = 'kdiba_synthetic_one_2000-1-01_00-00-00'
+    pieces = {'v1': [], 'v2': []}
+    parents = []
+    t0 = 0.0
+    for ei, case in enumerate(DOWNSTREAM_CASES):
+        n_t = max(len(v) for v in case['traces'].values())
+        post = {k: one_hot_posterior(list(v)) for k, v in case['traces'].items()}
+        for algorithm in ('v1', 'v2'):
+            df, _ = S.extract_spatial_subsequences(post, {k: X_EDGES for k in post}, t0 + np.arange(n_t + 1) * DT, t0, t0 + n_t * DT, epoch_idx=ei, decoder_track_length_by_decoder={k: TRACK_LEN for k in post}, algorithm=algorithm)
+            pieces[algorithm].append(df)
+        parents.append(dict(session_name=sess, epoch_idx=ei, parent_epoch_start=t0, parent_epoch_stop=t0 + n_t * DT))
+        t0 += n_t * DT + 1.0
+    v1 = pd.concat(pieces['v1'], ignore_index=True).assign(session_name=sess)
+    v2 = pd.concat(pieces['v2'], ignore_index=True).assign(session_name=sess)
+    parents_df = pd.DataFrame(parents)
+    outcomes: Dict[str, Dict[int, Tuple[str, str]]] = {}
+    for label, table, drop in (('v1', v1, False), ('v2', v2, False), ('v2, drop_redundant_spatial_runs=True', v2, True)):
+        ph = PT.classify_both_methods(table, None, parent_epochs_df=parents_df, drop_redundant_spatial_runs=drop)[PT.TrajLikeMethod.spatial_pli.value]
+        mt = PT.compute_multi_template_replay_both_methods(table, None, parent_epochs_df=parents_df, drop_redundant_spatial_runs=drop, n_shuffles=20, debug_print=False)[PT.TrajLikeMethod.spatial_pli.value]
+        ev = mt.events_df
+        outcomes[label] = {int(r['epoch_idx']): (str(r['phenotype']), str(ev.loc[pd.to_numeric(ev['epoch_idx']) == int(r['epoch_idx']), 're_class'].iloc[0])) for _, r in ph.iterrows()}
+    return v1, v2, parents_df, outcomes
+
+
+def downstream_figure(out_name: str) -> Path:
+    v1, v2, _parents, outcomes = downstream_tables()
+    fig = plt.figure(figsize=(15.0, 6.4))
+    gs = GridSpec(3, len(DOWNSTREAM_CASES), figure=fig, height_ratios=[2.2, 0.62, 0.8], hspace=0.3, wspace=0.08, top=0.88, bottom=0.02, left=0.05, right=0.99)
+    for ei, case in enumerate(DOWNSTREAM_CASES):
+        ax = fig.add_subplot(gs[0, ei])
+        n_t = max(len(v) for v in case['traces'].values())
+        sub = v2[v2['epoch_idx'] == ei]
+        for name, trace in case['traces'].items():
+            trace = np.asarray(trace, dtype=float)
+            rows = sub[sub['decoder_name'] == name]
+            is_red = (len(rows) > 0) and (str(rows['redundant_with'].iloc[0]) not in ('', 'nan'))
+            ax.plot(np.arange(n_t), trace, marker='o', linestyle='--' if is_red else '-', color=DECODER_COLORS.get(name, 'k'), linewidth=2.0, markersize=4,
+                label=f'{name}' + (f' (redundant_with = {rows["redundant_with"].iloc[0]})' if is_red else ''))
+        ax.set_ylim(*Y_LIM)
+        ax.set_xlim(-0.5, n_t - 0.5)
+        ax.set_title(case['title'], loc='left', fontsize=10, fontweight='bold')
+        ax.legend(loc='upper left', fontsize=7.5, frameon=False)
+        ax.set_xlabel('time bin (25 ms)', fontsize=7)
+        ax.tick_params(labelsize=7)
+        if ei == 0:
+            ax.set_ylabel('MAP (cm)', fontsize=8)
+        ## v2 rows
+        ax_rows = fig.add_subplot(gs[1, ei])
+        ax_rows.axis('off')
+        cells = [[str(r['decoder_name']), str(int(r['n_decoders_in_joint'])), str(int(r['n_decoders_in_joint_nonredundant'])), (str(r['redundant_with']) or '-')] for _, r in sub.iterrows()]
+        t1 = ax_rows.table(cellText=cells, colLabels=['v2 row: decoder', 'n_decoders_in_joint', '..._nonredundant', 'redundant_with'], loc='upper center', cellLoc='center')
+        t1.auto_set_font_size(False)
+        t1.set_fontsize(7.5)
+        t1.scale(1.0, 1.35)
+        ## downstream outcomes
+        ax_out = fig.add_subplot(gs[2, ei])
+        ax_out.axis('off')
+        cells = [[label, outcomes[label][ei][0], outcomes[label][ei][1]] for label in outcomes.keys()]
+        t2 = ax_out.table(cellText=cells, colLabels=['spatial table fed downstream', 'phenotype', 'RE class'], loc='upper center', cellLoc='center', colWidths=[0.5, 0.27, 0.2])
+        t2.auto_set_font_size(False)
+        t2.set_fontsize(7.5)
+        t2.scale(1.0, 1.35)
+        for tab in (t1, t2):
+            for (r_i, _c_i), cell in tab.get_celld().items():
+                cell.set_edgecolor('0.8')
+                if r_i == 0:
+                    cell.set_facecolor('0.92')
+        for (r_i, c_i), cell in t2.get_celld().items():
+            if (r_i > 0) and (c_i > 0) and (cells[r_i - 1][c_i] != cells[0][c_i]):
+                cell.set_facecolor('#fde0dd')
+    fig.suptitle('How v2\'s redundancy flag reaches downstream analyses (classify_both_methods phenotype; compute_multi_template_replay RE class)\n'
+        'Off by default: pass drop_redundant_spatial_runs=True to count a duplicated path once. Pink = differs from v1.', fontsize=11)
+    out_path = OUT_DIR / out_name
+    fig.savefig(out_path, dpi=130, facecolor='white')
+    plt.close(fig)
+    return out_path
+
+
 if __name__ == '__main__':
     written = [
         case_grid(CASES_SINGLE, 'fig1_v1_vs_v2_single_decoder.png', 'v1 vs v2 on single-decoder synthetic epochs (left v1, right v2; strip = per-bin reason code)'),
         case_grid(CASES_JOINT, 'fig2_v1_vs_v2_joint_grouping.png', 'v1 vs v2 joint grouping on multi-decoder synthetic epochs (shaded = joint group)'),
         step_figure('fig3_v2_step_by_step.png'),
+        metrics_figure('fig4_v2_run_metrics.png'),
+        downstream_figure('fig5_v2_redundancy_downstream.png'),
     ]
     for p in written:
         print('wrote', p)
@@ -382,3 +628,7 @@ if __name__ == '__main__':
                 print(f' [{algorithm}]', df[cols].to_string(index=False) if len(df) else '(no runs)')
                 for name in dbg['decoder_names']:
                     print('   ', f'{name:9s}', ''.join(REASON_LETTER.get(str(r), '?') for r in dbg['reason_by_decoder'][name]))
+        _v1, _v2, _parents, _outcomes = downstream_tables()
+        print('\n### downstream outcomes (phenotype, RE class) per DOWNSTREAM_CASES epoch')
+        for label, per_epoch in _outcomes.items():
+            print(f'  {label}: {per_epoch}')
