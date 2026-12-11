@@ -515,6 +515,4 @@ EXTERNAL/PhoDibaPaper2024Book/_heat_annot_debug.png
 .cursor/hooks/state/continual-learning.json
 .claude/_TEMP/
 
-docs/figures/2026-12-10_subsequence_v2/fig1_v1_vs_v2_single_decoder.png
-docs/figures/2026-12-10_subsequence_v2/fig2_v1_vs_v2_joint_grouping.png
-docs/figures/2026-12-10_subsequence_v2/fig3_v2_step_by_step.png
+docs/figures/2026-12-10_subsequence_v2/*.png

@@ -14,6 +14,7 @@ Primary 3D Analysis Package
 - Downstream spatial analyses default to SpatialSubsequenceExtraction V2: context_switch_spatial_algorithm='v2', drop_redundant_spatial_runs=True, load_spatial_subsequences_csvs(algorithm='v2'). V1 CSVs still exported; phenotype travel_cm prefers displacement_cm on V2 tables. [batch_user_completion_helpers.py / AcrossSessionResults.py / pbe_traj_phenotypes.py]
 - Primary spatial subsequence PNGs (_spatial_subsequences.png, _spatial_subsequences_dual_cmap.png) now use the V2 table when available; V1 is written as _V1.png / _V1_dual_cmap.png sidecars. callback spatial_subsequences_v2_dual_cmap_path aliases the unsuffixed primary when primary is v2. [batch_user_completion_helpers.py figures_export_pbe_4decoder_pseudo2D_concat]
 - GL V2 recompute stays two-step in ProcessBatchOutputs_qclus1246789_Only.ipy: --phases 12 recomputes shuffles (drop_previous on continued_run only) and heuristic scoring; --only figures_export_pbe_4decoder_pseudo2D_concat exports V2 spatial CSVs/figures. Shared PBE-concat kwargs now match the V2...
+- figures_export_pbe_4decoder_pseudo2D_concat still writes the spatial CSVs and PNGs. It uses SpatialSubsequences from the pipeline via SpatialSubsequencesResult.ensure_computed / export_csvs / align_epoch_idx_to_starts. force_recompute_spatial_subsequences=True rebuilds that result. The...
 
 ## Notes
 - export_decoded_posteriors_h5 alongside current
