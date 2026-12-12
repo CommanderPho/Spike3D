@@ -1,11 +1,12 @@
 # projectmem - Spike3D
 
-_Last updated: 2026-12-11_
+_Last updated: 2026-12-12_
 
 ## Project purpose
 Primary 3D Analysis Package
 
 ## Recent issues
+- [OPEN] #0002 Win host edge-return ~600ms grab + teleport FX never visible on Win/Mac [mousehop/src/capture.rs:release_capture] (open)
 - [OPEN] #0001 copy_or_skip_mutable_file uses st_mtime > instead of >= so equal-mtime staged locals/sidecars are re-copied every batch run (~393s) despite skip_if_dest_newer_or_equal=True [pyPhoPlaceCellAnalysis/src/pyphoplacecellanalysis/General/Batch/pythonScriptTemplating.py:copy_or_skip_mutable_file] (open)
 
 ## Decisions
@@ -16,19 +17,24 @@ Primary 3D Analysis Package
 - GL V2 recompute stays two-step in ProcessBatchOutputs_qclus1246789_Only.ipy: --phases 12 recomputes shuffles (drop_previous on continued_run only) and heuristic scoring; --only figures_export_pbe_4decoder_pseudo2D_concat exports V2 spatial CSVs/figures. Shared PBE-concat kwargs now match the V2...
 - figures_export_pbe_4decoder_pseudo2D_concat still writes the spatial CSVs and PNGs. It uses SpatialSubsequences from the pipeline via SpatialSubsequencesResult.ensure_computed / export_csvs / align_epoch_idx_to_starts. force_recompute_spatial_subsequences=True rebuilds that result. The...
 - Posterior-flow trajectories are stored on SpatialSubsequences from the in-sample ripple decodes and written by SpatialSubsequencesResult.export_csvs as (posterior_flow_trajectories_df)_tbin-…. The PBE figure aligns that frame and no longer extracts or writes the CSV itself. [pyPhoPlaceCellAnalysis/src/pyphoplacecellanalysis/Analysis/Decoder/heuristic_replay_scoring.py]
-- Heuristic-v2 methods figure is plot_heuristic_v2_subsequence_schematic in PhoDiba2023Paper.py: one short example per rule, asserted against extract_spatial_subsequences(algorithm='v2') at production defaults. SVG under Figures/UneditedSources/Figure - Heuristic V2 Subsequence/. [pyPhoPlaceCellAnalysis/src/pyphoplacecellanalysis/SpecificResults/PhoDiba2023Paper.py]
+- Post-hoc V2 shuffle wiring: SCORE_EXTREME_MODE includes all ss2_* so transfer/predicates discover V2; archive notebook cuttoff/predicates prefer sig_ss2_mseq_*; batch green borders prefer V2 primary z when present.
+- Standalone heuristic-v2 schematic example data is exported via SpatialSubsequencePosthocExplorer.export_epoch_example_bundle (same H5/CSV path as the epoch browser) and reloaded with load_epoch_example_bundle. First real example: kdiba_gor01_two_2006-6-12_16-53-46 epoch 86 under... [PendingNotebookCode.py:SpatialSubsequencePosthocExplorer.export_epoch_example_bundle]
+- plot_heuristic_v2_subsequence_schematic now uses the exported real epoch bundle (kdiba_gor01_two_2006-6-12_16-53-46 epoch 86) instead of synthetic traces; panels are drawn from that bundle's posteriors + V2 debug reasons. [PhoDiba2023Paper.py:plot_heuristic_v2_subsequence_schematic]
+- Panel A of plot_heuristic_v2_subsequence_schematic gets a third column: unimodal but track-wide diffuse posterior failure (beside peaked kept and flat/no-position). Prefer a real epoch-bundle bin when one exists. [PhoDiba2023Paper.py:plot_heuristic_v2_subsequence_schematic]
+- Panel A of plot_heuristic_v2_subsequence_schematic is a single long_RL posterior heatmap (gray_r) with MAP overlay; PLI-fail bins get red axvspan + red MAP markers and a no-position callout; passing bins keep decoder-colored MAP + position-kept callout. No separate 1D curve columns. [PhoDiba2023Paper.py:plot_heuristic_v2_subsequence_schematic]
+- Heuristic-v2 schematic panels A–D follow one decoder (long_RL on epoch 86). B is that decoder's position-like bins with the bin-17 intrusion bridged; D is the trv reject plus both kept sweeps. E stays multi-decoder but is the joint that contains the followed long_RL sweep (joint 0).
 
 ## Notes
-- export_decoded_posteriors_h5 alongside current
-- spatial_subseq_steps_epoch_start_ts
-- delta aligned columns
-- spatial_subseq_steps_epoch_start_t_dict
-- bb
 - gg
 - got subsequence FigS8 working
 - S8
 - b
 - GreatlakesTurboToScratchHelpers.copy_or_skip_mutable_file must use st_mtime >= (not >): copy2 preserves mtime so equal-mtime locals/sidecars would otherwise re-copy every ProcessBatchOutputs stage.
+- 2026-12-11 gen_scripts log pull (scratch→apogee, n=3): 14 kdiba q1246789 sessions active. All tbin_25ms Continued+Final SUCCESS (ALL DONE). Latest tbin_75ms Final: 8 SUCCESS (globus_transfer); 6 INCOMPLETE mid-run (5 need 62 more shuffles toward 128; vvp01_one_2006-4-09 still loading). No...
+- Post-hoc V2 shuffle path live: SCORE_EXTREME_MODE+transfer cols include ss2_*; notebook cuttoff 2026-12-11 + sig_ss2_mseq_*/sig_any_shuffle_v2_primary_* in included_shuffle_predicate_columns. Still needs fresh ripple_EpochScoreShuffle_df CSVs with ss2_* columns in collected_outputs.
+- In plot_heuristic_v2_subsequence_schematic panel A, the low/no-position score annotation uses red (#C62828); the kept/peak score stays foreground gray. [PhoDiba2023Paper.py:plot_heuristic_v2_subsequence_schematic]
+- Panel A third column uses real short_LR bin 1 from epoch86 bundle: unimodal-but-diffuse PLI failure (score~0.40, label 'too diffuse', red MAP marker). Layout is 3 columns. [PhoDiba2023Paper.py:plot_heuristic_v2_subsequence_schematic]
+- High-confidence PPC dead-code catalog at Spike3D/scripts/catalogs/ppc_dead_code_catalog.json (9 safe_delete + 2 review_pickle_compat). Seeded from UNUSED/_OLD filenames and @function_attributes tags; zero-ref check across PPC+Spike3D. No deletions yet.
 
 ## Key files
 - `EXTERNAL/PhoDibaPaper2024Book/PhoDibaPaper2024_FULL_ARCHIVE_2026-08-31.ipynb`

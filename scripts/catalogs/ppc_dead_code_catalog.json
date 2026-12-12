@@ -1,0 +1,860 @@
+{
+  "version": 1,
+  "scope": "pyPhoPlaceCellAnalysis",
+  "generated": "2026-12-12T00:18:26Z",
+  "notes": "High-confidence abandoned whole modules/classes/analyses only. Reference-checked across pyPhoPlaceCellAnalysis + Spike3D (*.py, *.ipynb). No source deletions performed.",
+  "entries": [
+    {
+      "id": "_OLD_kdiba2025branch_reconstruction._OLD_kdiba2025branch_reconstruction",
+      "kind": "module",
+      "path": "src/pyphoplacecellanalysis/Analysis/Decoder/_OLD_kdiba2025branch_reconstruction.py",
+      "symbol": "_OLD_kdiba2025branch_reconstruction",
+      "start_line": 1,
+      "end_line": 3501,
+      "tags": [
+        "FILENAME_OLD"
+      ],
+      "confidence": "high",
+      "reason": "UNUSED/_OLD filename module; zero external imports",
+      "refs_outside_def": 0,
+      "action": "safe_delete"
+    },
+    {
+      "id": "UNUSED_GLEpochRectPainterItem.UNUSED_GLEpochRectPainterItem",
+      "kind": "module",
+      "path": "src/pyphoplacecellanalysis/GUI/PyQtPlot/Widgets/GLGraphicsItems/UNUSED_GLEpochRectPainterItem.py",
+      "symbol": "UNUSED_GLEpochRectPainterItem",
+      "start_line": 1,
+      "end_line": 183,
+      "tags": [
+        "FILENAME_UNUSED"
+      ],
+      "confidence": "high",
+      "reason": "UNUSED/_OLD filename module; zero external imports",
+      "refs_outside_def": 0,
+      "action": "safe_delete"
+    },
+    {
+      "id": "UNUSED_addRenderableActions.UNUSED_addRenderableActions",
+      "kind": "module",
+      "path": "src/pyphoplacecellanalysis/GUI/PyQtPlot/Widgets/Mixins/TimeCurves/actions/UNUSED_addRenderableActions.py",
+      "symbol": "UNUSED_addRenderableActions",
+      "start_line": 1,
+      "end_line": 131,
+      "tags": [
+        "FILENAME_UNUSED"
+      ],
+      "confidence": "high",
+      "reason": "UNUSED/_OLD filename module; zero external imports",
+      "refs_outside_def": 0,
+      "action": "safe_delete"
+    },
+    {
+      "id": "UNUSED_plotAction.UNUSED_plotAction",
+      "kind": "module",
+      "path": "src/pyphoplacecellanalysis/GUI/PyQtPlot/Widgets/Mixins/TimeCurves/actions/UNUSED_plotAction.py",
+      "symbol": "UNUSED_plotAction",
+      "start_line": 1,
+      "end_line": 59,
+      "tags": [
+        "FILENAME_UNUSED"
+      ],
+      "confidence": "high",
+      "reason": "UNUSED/_OLD filename module; zero external imports",
+      "refs_outside_def": 0,
+      "action": "safe_delete"
+    },
+    {
+      "id": "EpochComputationFunctions._build_filtered_sessions_for_PBE_epochs",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/ComputationFunctions/EpochComputationFunctions.py",
+      "symbol": "_build_filtered_sessions_for_PBE_epochs",
+      "start_line": 885,
+      "end_line": 889,
+      "tags": [
+        "UNFINISHED",
+        "UNUSED"
+      ],
+      "confidence": "high",
+      "reason": "empty pass-only stub; zero external refs",
+      "refs_outside_def": 0,
+      "action": "safe_delete"
+    },
+    {
+      "id": "DirectionalPlacefieldGlobalComputationFunctions.wrap_xaxis_in_subplots",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/ComputationFunctions/MultiContextComputationFunctions/DirectionalPlacefieldGlobalComputationFunctions.py",
+      "symbol": "wrap_xaxis_in_subplots",
+      "start_line": 6909,
+      "end_line": 6965,
+      "tags": [
+        "UNUSED",
+        "matplotlib",
+        "helper",
+        "ChatGPT",
+        "UNVALIDATED"
+      ],
+      "confidence": "high",
+      "reason": "UNUSED alt/debug analysis helper; zero external refs",
+      "refs_outside_def": 0,
+      "action": "safe_delete"
+    },
+    {
+      "id": "PendingNotebookCode.compute_unit_pair_least_overlapping_exclusive",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py",
+      "symbol": "compute_unit_pair_least_overlapping_exclusive",
+      "start_line": 1614,
+      "end_line": 1638,
+      "tags": [
+        "UNUSED",
+        "ALT",
+        "overlap",
+        "similarity"
+      ],
+      "confidence": "high",
+      "reason": "UNUSED alt/debug analysis helper; zero external refs",
+      "refs_outside_def": 0,
+      "action": "safe_delete"
+    },
+    {
+      "id": "PhoDiba2023Paper.linear_fit",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PhoDiba2023Paper.py",
+      "symbol": "linear_fit",
+      "start_line": 3921,
+      "end_line": 3940,
+      "tags": [
+        "UNUSED",
+        "Figure 4/S6/S8 Stats",
+        "stats",
+        "figure4"
+      ],
+      "confidence": "high",
+      "reason": "UNUSED figure-stats helper on paper analysis class; zero external refs",
+      "refs_outside_def": 0,
+      "action": "safe_delete"
+    },
+    {
+      "id": "PhoDiba2023Paper.run_interrupted_timeseries_analysis",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PhoDiba2023Paper.py",
+      "symbol": "run_interrupted_timeseries_analysis",
+      "start_line": 3945,
+      "end_line": 3989,
+      "tags": [
+        "UNUSED",
+        "Figure 4/S6/S8 Stats",
+        "main",
+        "stats"
+      ],
+      "confidence": "high",
+      "reason": "UNUSED figure-stats analysis entrypoint; zero external refs",
+      "refs_outside_def": 0,
+      "action": "safe_delete"
+    },
+    {
+      "id": "EpochComputationFunctions.GeneralDecoderDictDecodedEpochsDictResult",
+      "kind": "class",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/ComputationFunctions/EpochComputationFunctions.py",
+      "symbol": "GeneralDecoderDictDecodedEpochsDictResult",
+      "start_line": 1080,
+      "end_line": 1239,
+      "tags": [
+        "DEPRICATED",
+        "replaced",
+        "not-general"
+      ],
+      "confidence": "high",
+      "reason": "deprecated ComputedResult / registered computation may still deserialize",
+      "refs_outside_def": 70,
+      "action": "review_pickle_compat"
+    },
+    {
+      "id": "PlacefieldDensityAnalysisComputationFunctions._DEP_perform_pf_find_ratemap_peaks_computation",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/ComputationFunctions/PlacefieldDensityAnalysisComputationFunctions.py",
+      "symbol": "_DEP_perform_pf_find_ratemap_peaks_computation",
+      "start_line": 322,
+      "end_line": 364,
+      "tags": [
+        "pf",
+        "ratemap",
+        "peaks",
+        "DEPRICATED"
+      ],
+      "confidence": "high",
+      "reason": "deprecated ComputedResult / registered computation may still deserialize",
+      "refs_outside_def": 0,
+      "action": "review_pickle_compat",
+      "short_name": "_DEP_ratemap_peaks"
+    }
+  ],
+  "excluded": [
+    {
+      "id": "context_dependent.computing_for_global_epoch",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/Analysis/Decoder/context_dependent.py",
+      "symbol": "computing_for_global_epoch",
+      "start_line": 940,
+      "end_line": 1106,
+      "tags": [
+        "UNFINISHED",
+        "UNTESTED",
+        "compute"
+      ],
+      "reason": "commented decorator / no live marker on symbol",
+      "refs_outside_def": 16,
+      "action": "exclude"
+    },
+    {
+      "id": "heuristic_replay_scoring.determine_directionality",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/Analysis/Decoder/heuristic_replay_scoring.py",
+      "symbol": "determine_directionality",
+      "start_line": 1345,
+      "end_line": 1367,
+      "tags": [
+        "UNUSED",
+        "WORKING"
+      ],
+      "reason": "contradicting tags: ['WORKING']",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "heuristic_replay_scoring.compute_local_peak_probabilities",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/Analysis/Decoder/heuristic_replay_scoring.py",
+      "symbol": "compute_local_peak_probabilities",
+      "start_line": 6853,
+      "end_line": 6873,
+      "tags": [
+        "UNUSED"
+      ],
+      "reason": "has 4 external ref file(s)",
+      "refs_outside_def": 4,
+      "action": "exclude"
+    },
+    {
+      "id": "heuristic_replay_scoring.InversionCount",
+      "kind": "class",
+      "path": "src/pyphoplacecellanalysis/Analysis/Decoder/heuristic_replay_scoring.py",
+      "symbol": "InversionCount",
+      "start_line": 6915,
+      "end_line": 6973,
+      "tags": [
+        "inversion-count",
+        "heuristic",
+        "concept",
+        "untested",
+        "UNUSED"
+      ],
+      "reason": "has 4 external ref file(s)",
+      "refs_outside_def": 4,
+      "action": "exclude"
+    },
+    {
+      "id": "reliability.permutation_test",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/Analysis/reliability.py",
+      "symbol": "permutation_test",
+      "start_line": 763,
+      "end_line": 818,
+      "tags": [
+        "UNFINISHED"
+      ],
+      "reason": "has 1 external ref file(s)",
+      "refs_outside_def": 1,
+      "action": "exclude"
+    },
+    {
+      "id": "reliability._perform_compute_unit_confusion_reliability_variables",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/Analysis/reliability.py",
+      "symbol": "_perform_compute_unit_confusion_reliability_variables",
+      "start_line": 2637,
+      "end_line": 2731,
+      "tags": [
+        "UNUSED",
+        "ALT",
+        "pho",
+        "true-positive",
+        "false-positive",
+        "reliability"
+      ],
+      "reason": "has 1 external ref file(s)",
+      "refs_outside_def": 1,
+      "action": "exclude"
+    },
+    {
+      "id": "SpecificDockWidgetManipulatingMixin.perform_add_continuous_decoded_posterior",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/GUI/PyQtPlot/DockingWidgets/SpecificDockWidgetManipulatingMixin.py",
+      "symbol": "perform_add_continuous_decoded_posterior",
+      "start_line": 1001,
+      "end_line": 1110,
+      "tags": [
+        "UNFINISHED",
+        "plotting",
+        "computing"
+      ],
+      "reason": "UNFINISHED method on active GUI/pipeline class",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "Spike2DRaster.save_state_active_renderables",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/GUI/PyQtPlot/Widgets/SpikeRasterWidgets/Spike2DRaster.py",
+      "symbol": "save_state_active_renderables",
+      "start_line": 1064,
+      "end_line": 1106,
+      "tags": [
+        "TODO",
+        "UNFINISHED",
+        "save_state",
+        "renderables",
+        "restore"
+      ],
+      "reason": "UNFINISHED method on active GUI/pipeline class",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "Spike2DRaster.perform_remove_dockgroup",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/GUI/PyQtPlot/Widgets/SpikeRasterWidgets/Spike2DRaster.py",
+      "symbol": "perform_remove_dockgroup",
+      "start_line": 1913,
+      "end_line": 1927,
+      "tags": [
+        "UNFINISHED",
+        "DOCKs",
+        "tracks",
+        "dock"
+      ],
+      "reason": "UNFINISHED method on active GUI/pipeline class",
+      "refs_outside_def": 1,
+      "action": "exclude"
+    },
+    {
+      "id": "batch_user_completion_helpers.FINAL_FIX_GRID_BIN_BOUNDS",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Batch/BatchJobCompletion/UserCompletionHelpers/batch_user_completion_helpers.py",
+      "symbol": "FINAL_FIX_GRID_BIN_BOUNDS",
+      "start_line": 2379,
+      "end_line": 2409,
+      "tags": [
+        "MAIN",
+        "ESSENTIAL",
+        "UNUSED",
+        "grid_bin_bounds",
+        "grid_bin"
+      ],
+      "reason": "contradicting tags: ['ESSENTIAL', 'MAIN']",
+      "refs_outside_def": 29,
+      "action": "exclude"
+    },
+    {
+      "id": "ExportHelpers.merge_output_pdfs",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Mixins/ExportHelpers.py",
+      "symbol": "merge_output_pdfs",
+      "start_line": 2034,
+      "end_line": 2043,
+      "tags": [
+        "UNUSED",
+        "UNFINISHED",
+        "batch",
+        "filtered_context",
+        "session",
+        "figures"
+      ],
+      "reason": "commented decorator / no live marker on symbol",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "SpecificComputationValidation.find_immediate_dependencies",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Model/SpecificComputationValidation.py",
+      "symbol": "find_immediate_dependencies",
+      "start_line": 942,
+      "end_line": 965,
+      "tags": [
+        "UNTESTED",
+        "UNFINISHED",
+        "cleanup",
+        "dependencies"
+      ],
+      "reason": "has 2 external ref file(s)",
+      "refs_outside_def": 2,
+      "action": "exclude"
+    },
+    {
+      "id": "Computation.apply_changed_parameters",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/Computation.py",
+      "symbol": "apply_changed_parameters",
+      "start_line": 2798,
+      "end_line": 2854,
+      "tags": [
+        "UNFINISHED",
+        "PROIMISING",
+        "ai",
+        "UNTESTED",
+        "dependencies",
+        "recompute"
+      ],
+      "reason": "commented decorator / no live marker on symbol",
+      "refs_outside_def": 23,
+      "action": "exclude"
+    },
+    {
+      "id": "Computation.override_laps",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/Computation.py",
+      "symbol": "override_laps",
+      "start_line": 3953,
+      "end_line": 4018,
+      "tags": [
+        "laps",
+        "update",
+        "session",
+        "TODO",
+        "UNFINISHED"
+      ],
+      "reason": "UNFINISHED method on active GUI/pipeline class",
+      "refs_outside_def": 49,
+      "action": "exclude"
+    },
+    {
+      "id": "DefaultComputationFunctions._subfn_compute_decoded_epochs",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/ComputationFunctions/DefaultComputationFunctions.py",
+      "symbol": "_subfn_compute_decoded_epochs",
+      "start_line": 678,
+      "end_line": 712,
+      "tags": [
+        "radon_transform",
+        "epoch",
+        "replay",
+        "decoding",
+        "UNFINISHED"
+      ],
+      "reason": "commented decorator / no live marker on symbol",
+      "refs_outside_def": 2,
+      "action": "exclude"
+    },
+    {
+      "id": "EpochComputationFunctions.add_to_SpikeRaster2D_tracks",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/ComputationFunctions/EpochComputationFunctions.py",
+      "symbol": "add_to_SpikeRaster2D_tracks",
+      "start_line": 1704,
+      "end_line": 1781,
+      "tags": [
+        "plotting",
+        "TO_DEPRICATE"
+      ],
+      "reason": "has 48 external ref file(s)",
+      "refs_outside_def": 48,
+      "action": "exclude"
+    },
+    {
+      "id": "LongShortTrackComputations.export_as_FAT_df_CSV",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/ComputationFunctions/MultiContextComputationFunctions/LongShortTrackComputations.py",
+      "symbol": "export_as_FAT_df_CSV",
+      "start_line": 3551,
+      "end_line": 3636,
+      "tags": [
+        "UNFINISHED",
+        "export",
+        "CSV",
+        "FAT",
+        "FAT_df"
+      ],
+      "reason": "has 1 external ref file(s)",
+      "refs_outside_def": 1,
+      "action": "exclude"
+    },
+    {
+      "id": "PredictiveDecodingComputations.downsampling_spatial_data",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/ComputationFunctions/MultiContextComputationFunctions/PredictiveDecodingComputations.py",
+      "symbol": "downsampling_spatial_data",
+      "start_line": 1525,
+      "end_line": 1589,
+      "tags": [
+        "UNUSED",
+        "downsampling"
+      ],
+      "reason": "UNUSED tag but insufficient abandonment evidence for whole-analysis bar",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "PredictiveDecodingComputations.detect_matching_past_future_positions",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/ComputationFunctions/MultiContextComputationFunctions/PredictiveDecodingComputations.py",
+      "symbol": "detect_matching_past_future_positions",
+      "start_line": 2945,
+      "end_line": 3061,
+      "tags": [
+        "OLD",
+        "UNUSED",
+        "prospective",
+        "future",
+        "past",
+        "replay"
+      ],
+      "reason": "commented decorator / no live marker on symbol",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "PredictiveDecodingComputations.build_masked_container",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/ComputationFunctions/MultiContextComputationFunctions/PredictiveDecodingComputations.py",
+      "symbol": "build_masked_container",
+      "start_line": 3538,
+      "end_line": 4012,
+      "tags": [
+        "UNFINISHED",
+        "PENDING",
+        "2025-01-09"
+      ],
+      "reason": "has 2 external ref file(s)",
+      "refs_outside_def": 2,
+      "action": "exclude"
+    },
+    {
+      "id": "DecoderPredictionError._perform_plot_bin_grids",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/General/Pipeline/Stages/DisplayFunctions/DecoderPredictionError.py",
+      "symbol": "_perform_plot_bin_grids",
+      "start_line": 1456,
+      "end_line": 1481,
+      "tags": [
+        "matplotlib",
+        "grid",
+        "bins",
+        "UNUSED"
+      ],
+      "reason": "UNUSED tag but insufficient abandonment evidence for whole-analysis bar",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "CustomMatplotlibTabbedWidget.CustomMatplotlibTabbedWidget",
+      "kind": "class",
+      "path": "src/pyphoplacecellanalysis/Pho2D/matplotlib/CustomMatplotlibTabbedWidget.py",
+      "symbol": "CustomMatplotlibTabbedWidget",
+      "start_line": 146,
+      "end_line": 227,
+      "tags": [
+        "UNFINISHED",
+        "NOT_YET_WORKING"
+      ],
+      "reason": "has 3 external ref file(s)",
+      "refs_outside_def": 3,
+      "action": "exclude"
+    },
+    {
+      "id": "stacked_epoch_slices.export_all_pages",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/Pho2D/stacked_epoch_slices.py",
+      "symbol": "export_all_pages",
+      "start_line": 2841,
+      "end_line": 2879,
+      "tags": [
+        "DEPRIcATED",
+        "export"
+      ],
+      "reason": "has 2 external ref file(s)",
+      "refs_outside_def": 2,
+      "action": "exclude"
+    },
+    {
+      "id": "statistics_plotting_helpers.map_dataframe_to_plot",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/Pho2D/statistics_plotting_helpers.py",
+      "symbol": "map_dataframe_to_plot",
+      "start_line": 254,
+      "end_line": 294,
+      "tags": [
+        "dataframe",
+        "UNFINISHED"
+      ],
+      "reason": "UNFINISHED only \u2014 may be active WIP, not clearly abandoned",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "PhoOptimizedMultiEpochBatchRenderer.PhoOptimizedMultiEpochBatchRenderer",
+      "kind": "class",
+      "path": "src/pyphoplacecellanalysis/PhoPositionalData/plotting/chunked_2d/PhoOptimizedMultiEpochBatchRenderer.py",
+      "symbol": "PhoOptimizedMultiEpochBatchRenderer",
+      "start_line": 101,
+      "end_line": 1428,
+      "tags": [
+        "OLD",
+        "2D_timeseries",
+        "2D_posteriors",
+        "frames",
+        "UNFINISHED",
+        "KINDA-WORKING"
+      ],
+      "reason": "contradicting tags: ['KINDA-WORKING']",
+      "refs_outside_def": 6,
+      "action": "exclude"
+    },
+    {
+      "id": "PosteriorColormapEditorWidget.Colormap1DEditorWidget",
+      "kind": "class",
+      "path": "src/pyphoplacecellanalysis/PhoPositionalData/plotting/chunked_2d/PosteriorColormapEditorWidget.py",
+      "symbol": "Colormap1DEditorWidget",
+      "start_line": 64,
+      "end_line": 194,
+      "tags": [
+        "UNUSED",
+        "not-tested"
+      ],
+      "reason": "commented decorator / no live marker on symbol",
+      "refs_outside_def": 1,
+      "action": "exclude"
+    },
+    {
+      "id": "SingleArtistMultiEpochBatchHelpers.SingleArtistMultiEpochBatchHelpers",
+      "kind": "class",
+      "path": "src/pyphoplacecellanalysis/PhoPositionalData/plotting/chunked_2d/SingleArtistMultiEpochBatchHelpers.py",
+      "symbol": "SingleArtistMultiEpochBatchHelpers",
+      "start_line": 84,
+      "end_line": 1231,
+      "tags": [
+        "OLD",
+        "2D_timeseries",
+        "2D_posteriors",
+        "frames",
+        "UNFINISHED",
+        "KINDA-WORKING"
+      ],
+      "reason": "contradicting tags: ['KINDA-WORKING']",
+      "refs_outside_def": 23,
+      "action": "exclude"
+    },
+    {
+      "id": "AcrossSessionResults.read_and_process_csv_file",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/AcrossSessionResults.py",
+      "symbol": "read_and_process_csv_file",
+      "start_line": 2878,
+      "end_line": 2886,
+      "tags": [
+        "DEPRICATED"
+      ],
+      "reason": "commented decorator / no live marker on symbol",
+      "refs_outside_def": 6,
+      "action": "exclude"
+    },
+    {
+      "id": "PendingNotebookCode.plot_static_decoder_placefields_in_trial_by_trial_activity_window",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py",
+      "symbol": "plot_static_decoder_placefields_in_trial_by_trial_activity_window",
+      "start_line": 1019,
+      "end_line": 1284,
+      "tags": [
+        "HACK",
+        "UNFINISHED",
+        "AI",
+        "pending",
+        "display",
+        "window",
+        "placefields"
+      ],
+      "reason": "UNFINISHED only \u2014 may be active WIP, not clearly abandoned",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "PendingNotebookCode._split_into_consequitive_sequences",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py",
+      "symbol": "_split_into_consequitive_sequences",
+      "start_line": 10022,
+      "end_line": 10098,
+      "tags": [
+        "UNFINISHED"
+      ],
+      "reason": "has 2 external ref file(s)",
+      "refs_outside_def": 2,
+      "action": "exclude"
+    },
+    {
+      "id": "PendingNotebookCode.build_paired_time_synchronized_Bapun_decoder_with_lead_lag_window",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py",
+      "symbol": "build_paired_time_synchronized_Bapun_decoder_with_lead_lag_window",
+      "start_line": 10105,
+      "end_line": 10623,
+      "tags": [
+        "UNFINISHED",
+        "AI",
+        "GUI",
+        "widget",
+        "plot",
+        "figure",
+        "two-pane"
+      ],
+      "reason": "UNFINISHED only \u2014 may be active WIP, not clearly abandoned",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "PendingNotebookCode.recompute_dominant_cells_from_median",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py",
+      "symbol": "recompute_dominant_cells_from_median",
+      "start_line": 13864,
+      "end_line": 13966,
+      "tags": [
+        "UNFINISHED",
+        "median",
+        "dominant"
+      ],
+      "reason": "UNFINISHED only \u2014 may be active WIP, not clearly abandoned",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "PendingNotebookCode.extract_center_rgba_from_figure",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py",
+      "symbol": "extract_center_rgba_from_figure",
+      "start_line": 16503,
+      "end_line": 16617,
+      "tags": [
+        "UNUSED",
+        "HACK",
+        "matplotlib",
+        "overlay",
+        "figure"
+      ],
+      "reason": "has 2 external ref file(s)",
+      "refs_outside_def": 2,
+      "action": "exclude"
+    },
+    {
+      "id": "PendingNotebookCode._plot_single_t_bin_images",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py",
+      "symbol": "_plot_single_t_bin_images",
+      "start_line": 16621,
+      "end_line": 16702,
+      "tags": [
+        "DEPRICATED",
+        "UNUSED",
+        "DEBUGGING"
+      ],
+      "reason": "has 2 external ref file(s)",
+      "refs_outside_def": 2,
+      "action": "exclude"
+    },
+    {
+      "id": "PendingNotebookCode.export_portion_as_images",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py",
+      "symbol": "export_portion_as_images",
+      "start_line": 16915,
+      "end_line": 16952,
+      "tags": [
+        "UNFINISHED",
+        "TODO",
+        "TODO_2025-05-04"
+      ],
+      "reason": "UNFINISHED only \u2014 may be active WIP, not clearly abandoned",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    },
+    {
+      "id": "PendingNotebookCode.add_continuous_decoded_posterior",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py",
+      "symbol": "add_continuous_decoded_posterior",
+      "start_line": 20131,
+      "end_line": 20229,
+      "tags": [
+        "UNFINISHED",
+        "plotting",
+        "computing"
+      ],
+      "reason": "has 62 external ref file(s)",
+      "refs_outside_def": 62,
+      "action": "exclude"
+    },
+    {
+      "id": "PhoDiba2023Paper.build_original_df_dict_hierarchy_inventory_figure",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PhoDiba2023Paper.py",
+      "symbol": "build_original_df_dict_hierarchy_inventory_figure",
+      "start_line": 973,
+      "end_line": 1039,
+      "tags": [
+        "UNUSED",
+        "UGLY"
+      ],
+      "reason": "has 1 external ref file(s)",
+      "refs_outside_def": 1,
+      "action": "exclude"
+    },
+    {
+      "id": "PhoDiba2023Paper.estimate_block_length_lap_t_bins_from_autocorrelation",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PhoDiba2023Paper.py",
+      "symbol": "estimate_block_length_lap_t_bins_from_autocorrelation",
+      "start_line": 3252,
+      "end_line": 3539,
+      "tags": [
+        "_DEPRICATED",
+        "block-only",
+        "NOT_USED"
+      ],
+      "reason": "has 1 external ref file(s)",
+      "refs_outside_def": 1,
+      "action": "exclude"
+    },
+    {
+      "id": "PhoDiba2023Paper.estimate_block_length_laps_from_autocorrelation",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PhoDiba2023Paper.py",
+      "symbol": "estimate_block_length_laps_from_autocorrelation",
+      "start_line": 3544,
+      "end_line": 3832,
+      "tags": [
+        "_DEPRICATED",
+        "block-only",
+        "NOT_USED"
+      ],
+      "reason": "has 1 external ref file(s)",
+      "refs_outside_def": 1,
+      "action": "exclude"
+    },
+    {
+      "id": "PhoDiba2023Paper._plot_recreated_figure",
+      "kind": "function",
+      "path": "src/pyphoplacecellanalysis/SpecificResults/PhoDiba2023Paper.py",
+      "symbol": "_plot_recreated_figure",
+      "start_line": 16158,
+      "end_line": 16340,
+      "tags": [
+        "UNFINISHED"
+      ],
+      "reason": "UNFINISHED only \u2014 may be active WIP, not clearly abandoned",
+      "refs_outside_def": 0,
+      "action": "exclude"
+    }
+  ]
+}

@@ -53,11 +53,17 @@ answer for a fraction of the tokens a re-scan costs. This is not optional.
 - New algorithm versions (e.g. v2 heuristics) must be iterative improvements alongside the existing version: don't break the pipeline or change existing outputs/metrics, and keep the user's own thresholds/parameters rather than substituting values from papers.
 - Shuffle significance uses the V2 heuristic by default. The primary shuffled metrics are the main-sequence values `ss2_mseq_len`, `ss2_mseq_tcov`, and `ss2_mseq_dtrav`; also store `ss2_sum_seq_len`, `ss2_sum_seq_tcov`, and `ss2_sum_seq_dtrav`, but do not use those sum metrics for significance.
 - Publication figures follow the PhoDiba2023 guidelines used by the other publication figures (6.5 in wide, fixed font sizes, and the shared figure constants).
+- Heuristic-derived products such as spatial subsequences and posterior-flow should be computed in the pipeline/heuristic path and saved in the global pickle; figure/export completion functions should reuse those cached results (optional force-recompute) rather than owning nested compute helpers.
+- For publication/explanatory heuristic schematics, drive panels from a real exported example bundle when one exists rather than synthetic MAP traces.
 
 ## Learned Workspace Facts
 
 - The work environment is multi-repo: `Spike3D` (notebooks, `.ipy` batch scripts, uv `.venv`) alongside sibling repos `pyPhoCoreHelpers`, `pyPhoPlaceCellAnalysis`, and `NeuroPy`.
-- `pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py` is the staging area for in-development analysis/plotting code called from notebooks.
+- `pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py` is the staging area for in-development analysis/plotting code called from notebooks; `SpatialSubsequencePosthocExplorer` there owns post-hoc epoch browse/export bundles for heuristic V2 schematics.
 - Batch pipelines are driven by `Spike3D/ProcessBatchOutputs_*.ipy` scripts, with per-session completion functions in `pyphoplacecellanalysis/General/Batch/BatchJobCompletion/UserCompletionHelpers/batch_user_completion_helpers.py`.
 - Batch runs on the Great Lakes ("GL") cluster with data on `/nfs/turbo/umms-kdiba` and working copies on scratch; results are copied between turbo and scratch. A scratch-to-turbo session-pickle copy should happen once, not again on every later batch run.
 - Batch must never read or write the non-suffixed pickles (`loadedSessPickle.pkl`, `output/global_computation_results.pkl`); only custom-suffixed pickles (e.g. `_withNormalComputedReplays-qclu_[...]-frateThresh_2.0`) are used.
+- On GL phase chains, shuffle scoring is discarded/force-recomputed on the compute/continued phase and consumed (not force-recomputed) on the final phase; canceling mid-run risks corrupting session pickles if a save is in progress.
+- V2 spatial-subsequence / PBE-concat defaults use `context_switch_spatial_algorithm='v2'` (with `drop_redundant_spatial_runs=True`); V2 subsequence results are persisted with heuristic pipeline outputs in the global pickle for later CSV/figure export.
+- Post-hoc paper analysis loads exported CSVs/H5 from `collected_outputs` (via `known_collected_outputs_paths`), not session pickles; spatial V2 tables use `load_spatial_subsequences_csvs(..., algorithm='v2')`, and V2 shuffle significance needs `ripple_EpochScoreShuffle_df` CSVs with `ss2_*` columns plus transfer-column/`SCORE_EXTREME_MODE` wiring for `sig_ss2_*`.
+- When pairing decoded-posteriors H5 ripples with spatial-subsequence CSV rows, resolve epochs by wall-clock start (`parent_epoch_start` / `target_start_t`), not CSV `epoch_idx` alone.
