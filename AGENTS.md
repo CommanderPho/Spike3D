@@ -53,13 +53,17 @@ answer for a fraction of the tokens a re-scan costs. This is not optional.
 - New algorithm versions (e.g. v2 heuristics) must be iterative improvements alongside the existing version: don't break the pipeline or change existing outputs/metrics, and keep the user's own thresholds/parameters rather than substituting values from papers.
 - Shuffle significance uses the V2 heuristic by default. The primary shuffled metrics are the main-sequence values `ss2_mseq_len`, `ss2_mseq_tcov`, and `ss2_mseq_dtrav`; also store `ss2_sum_seq_len`, `ss2_sum_seq_tcov`, and `ss2_sum_seq_dtrav`, but do not use those sum metrics for significance.
 - Publication figures follow the PhoDiba2023 guidelines used by the other publication figures (6.5 in wide, fixed font sizes, and the shared figure constants).
+- Publication and methods prose should use formal neuroscience-journal style, not informal code slang or implementation jargon.
 - Heuristic-derived products such as spatial subsequences and posterior-flow should be computed in the pipeline/heuristic path and saved in the global pickle; figure/export completion functions should reuse those cached results (optional force-recompute) rather than owning nested compute helpers.
-- For publication/explanatory heuristic schematics, drive panels from a real exported example bundle when one exists rather than synthetic MAP traces.
+- For publication/explanatory heuristic schematics, drive panels from a real exported example bundle when one exists rather than synthetic MAP traces; use one consistent decoder across panels so the same example’s processing is clear end-to-end.
+- For PLI/position-likeness explanatory panels, lead with the decoded posterior heatmap plus MAP and position-likeness ruled-out marks rather than standalone abstract curves; when annotating subsequence keep/drop outcomes beside a timeline, keep the same axis order with outcome notes above the runs rather than separate reordered axes.
 
 ## Learned Workspace Facts
 
 - The work environment is multi-repo: `Spike3D` (notebooks, `.ipy` batch scripts, uv `.venv`) alongside sibling repos `pyPhoCoreHelpers`, `pyPhoPlaceCellAnalysis`, and `NeuroPy`.
 - `pyphoplacecellanalysis/SpecificResults/PendingNotebookCode.py` is the staging area for in-development analysis/plotting code called from notebooks; `SpatialSubsequencePosthocExplorer` there owns post-hoc epoch browse/export bundles for heuristic V2 schematics.
+- Heuristic-v2 publication schematics live in PhoDiba2023Paper (e.g. `plot_heuristic_v2_subsequence_schematic`) with UneditedSources under `Figure - Heuristic V2 Subsequence`; drive them from `SpatialSubsequencePosthocExplorer` export/load_epoch_example_bundle.
+- The CustomMplMultiTab / `SubsequencesPartitioningResult` MAP partition diagnostic is not full heuristic v2; full v2 is `SpatialSubsequenceExtraction.extract_spatial_subsequences(..., algorithm='v2')` (PLI gating, evidence/stationary gates, run keep/drop, and across-decoder joint grouping).
 - Batch pipelines are driven by `Spike3D/ProcessBatchOutputs_*.ipy` scripts, with per-session completion functions in `pyphoplacecellanalysis/General/Batch/BatchJobCompletion/UserCompletionHelpers/batch_user_completion_helpers.py`.
 - Batch runs on the Great Lakes ("GL") cluster with data on `/nfs/turbo/umms-kdiba` and working copies on scratch; results are copied between turbo and scratch. A scratch-to-turbo session-pickle copy should happen once, not again on every later batch run.
 - Batch must never read or write the non-suffixed pickles (`loadedSessPickle.pkl`, `output/global_computation_results.pkl`); only custom-suffixed pickles (e.g. `_withNormalComputedReplays-qclu_[...]-frateThresh_2.0`) are used.
