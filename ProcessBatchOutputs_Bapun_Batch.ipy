@@ -451,7 +451,7 @@ override_parameters_flat_keypaths_dict = {
 
 custom_user_completion_function_override_kwargs_dict = {
     'backup_previous_session_files_completion_function': dict(desired_suffix=f'{BATCH_DATE_TO_USE}'),
-    'generalized_decode_epochs_dict_and_export_results_completion_function': dict(epochs_decoding_time_bin_size=ripple_decoding_time_bin_size, force_recompute=drop_previous_result_and_compute_fresh, debug_print=True),
+    'generalized_decode_epochs_dict_and_export_results_completion_function': dict(epochs_decoding_time_bin_size=ripple_decoding_time_bin_size, force_recompute=drop_previous_result_and_compute_fresh, debug_print=False),
     'compute_and_export_bapun_train_test_decoder_error_distance_completion_function': dict(training_data_portion=9.0/10.0, laps_decoding_time_bin_size=laps_decoding_time_bin_size, debug_print=False),
     'compute_and_pickle_clusterless_decoder_completion_function': dict(),
     'compute_and_pickle_spyglass_clusterless_decoder_completion_function': dict(pickle_spyglass_clusterless_decoder=True, force_recompute=True, debug_print=False),
