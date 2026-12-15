@@ -47,6 +47,7 @@ _early_cli_parser.add_argument('--cancel', action='store_true', help='Before hea
 _early_cli_parser.add_argument('--date', type=str, default=datetime.now().strftime('%Y-%m-%d'))
 _early_cli_parser.add_argument('--computer', type=str, default='GL', choices=['Apogee', 'GL', 'Lab', 'rMBP'])
 _early_cli_parser.add_argument('--tbin', type=str, default='0.025')
+_early_cli_parser.add_argument('--use-versioned-results', type=str, default=None)
 _early_cli_args, _ = _early_cli_parser.parse_known_args()
 if bool(_early_cli_args.status) and bool(_early_cli_args.cancel):
     print('ERROR: --status and --cancel are mutually exclusive.')
@@ -74,6 +75,8 @@ if bool(_early_cli_args.status) or bool(_early_cli_args.cancel):
     _early_host_suffix: str = f'_{_early_cli_args.computer}'
     _early_tbin_ms: int = parse_tbin_ms_token(_early_cli_args.tbin, default_s=0.025)
     _early_job_suffix: str = f'_withNormalComputedReplays-qclu_1246789-frateThresh_2.0_tbin_{_early_tbin_ms}ms'
+    if _early_cli_args.use_versioned_results:
+        _early_job_suffix = f'{_early_job_suffix}_{_early_cli_args.use_versioned_results}'
     _early_scripts_output_path: Path = resolve_default_scripts_output_path()
     print(f'cli --{_early_mode}: looking up chained submit under {_early_scripts_output_path} (host_suffix={_early_host_suffix!r}, job_suffix={_early_job_suffix!r}, batch_date_to_use={_early_batch_date!r})')
     run_matching_chained_submit_mode(_early_scripts_output_path, host_suffix=_early_host_suffix, job_suffix=_early_job_suffix, mode=_early_mode, batch_date_to_use=_early_batch_date, execution_backend='slurm')  # type: ignore[arg-type]
@@ -104,6 +107,7 @@ _time_checkpoint('IMPORTS: concrete_session_folder')
 
 from pyphoplacecellanalysis.General.Batch.pythonScriptTemplating import ProcessingScriptPhases, BatchScriptsCollection, generate_batch_single_session_scripts, build_windows_powershell_run_script, resolve_spike3d_batch_venv_paths, try_copy_to_clipboard, try_execute_shell_command
 from pyphoplacecellanalysis.General.Batch.pythonScriptTemplating import GreatlakesTurboToScratchHelpers # GL Turbo->Scratch workaround; drop when Turbo is R/W again
+from pyphoplacecellanalysis.General.Batch.pythonScriptTemplating import BatchResultVersionHelpers
 from pyphoplacecellanalysis.General.Pipeline.NeuropyPipeline import build_decoding_time_bin_size_filename_suffix, parse_decoding_time_bin_size_str
 from pyphoplacecellanalysis.General.Batch.pythonScriptTemplating import build_session_phase_script_map, write_chained_submit_script, write_all_retry_from_phase_scripts, print_chain_status_hint, run_matching_chained_submit_mode
 _time_checkpoint('IMPORTS: pythonScriptTemplating')
@@ -126,6 +130,14 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --compute
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --shuffles 512
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --shuffles 512 --phases 23
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --phases 012 ## clean run
+
+## Versioned session pickles (canonical stems stay in place; a later clean run can overwrite them while this snapshot is reused):
+## After phases have finished and canonical loadedSessPickle + output/global_computation_results{suffix}{tbin}.pkl exist:
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-13 --tbin 0.025 --make-versioned-results 2026-12-13_prev_working
+## Later clean run overwrites the canonical stems:
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-14 --phases 012
+## Concurrent or later: phases 2/3 load and write the named snapshot (not the canonical stems):
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-14 --use-versioned-results 2026-12-13_prev_working --shuffles 1024 --phases 23
 
 ## V2 recompute on GL (pickled shuffles+heuristics, then spatial CSVs/figures). Do not fold the PBE concat into final_run (12h timeouts).
 ## Step 1 writes the `-tbin_*ms` global pickle with V2 shuffle metrics (ss2_mseq_*) and SpatialSubsequences (v1 + v2 frames). continued_run discards previous shuffles and recomputes them; final_run loads that global result (no second discard) and force-recomputes directional_decoders_epoch_heuristic_scoring and spatial_subsequence_extraction. The decoder-epochs completion calls SpatialSubsequencesResult.export_csvs for `(spatial_subsequences_df)_tbin-…` and `(spatial_subsequences_v2_df)_tbin-…`. Local loadedSessPickle is not rewritten.
@@ -203,7 +215,17 @@ _cli_parser.add_argument('--cancel', action='store_true', help='Early exit (befo
 _cli_parser.add_argument('--git-pull', action='store_true', help='Before heavy imports: git pull NeuroPy/pyPhoCoreHelpers/pyPhoPlaceCellAnalysis/Spike3D (cross-platform repos_pull_changes). Honored early near top of this script.')
 _cli_parser.add_argument('--globus-transfer', action='store_true', help='Enable post-complete async Globus Scratch→Apogee for this-run collected_outputs files (via PhoGlobusHelpers).')
 _cli_parser.add_argument('--globus-include-session-files', action='store_true', help='With Globus transfer: also include session-folder pickles/h5. Auto-enables --globus-transfer if omitted.')
+_cli_parser.add_argument('--make-versioned-results', type=str, default=None, help='Copy each session canonical loadedSessPickle and global_computation_results pickle to {stem}_NAME.pkl, then exit. Does not overwrite canonical stems. Mutually exclusive with --use-versioned-results.')
+_cli_parser.add_argument('--use-versioned-results', type=str, default=None, help='Load and save session pickles as {stem}_NAME.pkl (the snapshot from --make-versioned-results) so a concurrent clean run can overwrite the canonical stems.')
 _cli_args, _ = _cli_parser.parse_known_args()
+_make_versioned_results_name: Optional[str] = _cli_args.make_versioned_results
+_use_versioned_results_name: Optional[str] = _cli_args.use_versioned_results
+if _make_versioned_results_name and _use_versioned_results_name:
+    raise SystemExit('ERROR: --make-versioned-results and --use-versioned-results are mutually exclusive.')
+if _make_versioned_results_name:
+    BatchResultVersionHelpers.version_token(_make_versioned_results_name)
+if _use_versioned_results_name:
+    BatchResultVersionHelpers.version_token(_use_versioned_results_name)
 if bool(_cli_args.status) and bool(_cli_args.cancel):
     raise SystemExit('ERROR: --status and --cancel are mutually exclusive.')
 _enable_globus_transfer: bool = bool(_cli_args.globus_transfer) or bool(_cli_args.globus_include_session_files)
@@ -214,7 +236,7 @@ if bool(_cli_args.globus_include_session_files) and (not bool(_cli_args.globus_t
 BATCH_DAY_DATE: str = _cli_args.date
 BATCH_DATE_TO_USE = f'{BATCH_DAY_DATE}_{_cli_args.computer}' # used for filenames throught the notebook
 _batch_host_suffix: str = BATCH_DATE_TO_USE[len(BATCH_DAY_DATE):] if BATCH_DATE_TO_USE.startswith(BATCH_DAY_DATE) else f'_{BATCH_DATE_TO_USE}'
-print(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --git-pull={bool(_cli_args.git_pull)} --globus-transfer={_enable_globus_transfer} --globus-include-session-files={_globus_include_session_files} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
+print(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --git-pull={bool(_cli_args.git_pull)} --globus-transfer={_enable_globus_transfer} --globus-include-session-files={_globus_include_session_files} --make-versioned-results={_make_versioned_results_name!r} --use-versioned-results={_use_versioned_results_name!r} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
 
 # ==================================================================================================================== #
 # GL Turbo->Scratch workaround (set FORCE_SCRATCH_WRITES=False / comment out when Turbo is R/W again)                   #
@@ -684,6 +706,9 @@ ripple_decoding_time_bin_size = cli_tbin
 if cli_tbin is not None:
     _tbin_ms = int(round(float(cli_tbin) * 1000.0))
     base_job_suffix = f"{base_job_suffix}_tbin_{_tbin_ms}ms"
+if _use_versioned_results_name:
+    base_job_suffix = f"{base_job_suffix}_{_use_versioned_results_name}"
+    print(f'cli --use-versioned-results={_use_versioned_results_name!r} -> job_suffix token appended; load/save pickles use _{_use_versioned_results_name}')
 
 ## Global pickle/h5 only (local loadedSessPickle stays qclu/frate):
 decoding_time_bin_filename_suffix: str = build_decoding_time_bin_size_filename_suffix(laps_decoding_time_bin_size=laps_decoding_time_bin_size, ripple_decoding_time_bin_size=ripple_decoding_time_bin_size)
@@ -812,6 +837,15 @@ if _only_recipe is not None:
     ## END if _recipe_force_recompute_computation_kwargs_dict...
 ## END if _only_recipe is not None...
 
+if _use_versioned_results_name:
+    # custom_save_pipeline_as names pickles from qclu/frate/tbin, not the handler override path. Leave those flags off so a versioned run cannot rewrite the canonical stems; the handler writes the versioned global pickle.
+    custom_user_completion_function_override_kwargs_dict['save_custom_session_files_completion_function'] = {
+        **custom_user_completion_function_override_kwargs_dict.get('save_custom_session_files_completion_function', {}),
+        'enable_save_pipeline_pkl': False,
+        'enable_save_global_computations_pkl': False,
+    }
+    print(f'cli --use-versioned-results={_use_versioned_results_name!r}: save_custom_session_files will not rewrite canonical pickles')
+## END if _use_versioned_results_name...
 
 print(f'base_job_suffix: "{base_job_suffix}"')
 print(f'phases_to_generate: {[p.name for p in phases_to_generate]}')
@@ -839,8 +873,40 @@ _, _venv_activate_path, _vscode_python = resolve_spike3d_batch_venv_paths(batch_
 
 if use_scratch_writes:
     ## GL Turbo->Scratch workaround: copy from Turbo discovery root onto scratch; retarget job write root to scratch.
-    good_session_concrete_folders, session_global_data_root_parent_paths, global_data_root_parent_path = GreatlakesTurboToScratchHelpers.stage_sessions_for_scratch_run(turbo_session_folders=good_session_concrete_folders, source_data_root=session_discovery_data_root, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, scratch_data_root=scratch_write_root, skip_if_dest_newer_or_equal=True)
+    _stage_versioned_results_name: str = _use_versioned_results_name or ''  # make-versioned snapshots the canonical stems after they are staged
+    good_session_concrete_folders, session_global_data_root_parent_paths, global_data_root_parent_path = GreatlakesTurboToScratchHelpers.stage_sessions_for_scratch_run(turbo_session_folders=good_session_concrete_folders, source_data_root=session_discovery_data_root, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, versioned_results_name=_stage_versioned_results_name, scratch_data_root=scratch_write_root, skip_if_dest_newer_or_equal=True)
     _time_checkpoint('paths: GreatlakesTurboToScratchHelpers.stage_sessions_for_scratch_run')
+
+if _make_versioned_results_name:
+    if len(good_session_concrete_folders) == 0:
+        raise FileNotFoundError(f'--make-versioned-results {_make_versioned_results_name!r}: no session folders to snapshot')
+    print(f'cli --make-versioned-results={_make_versioned_results_name!r}: copying canonical pickles (local + global {_cli_args.tbin}) for {len(good_session_concrete_folders)} session(s); canonical stems are not modified')
+    BatchResultVersionHelpers.make_versioned_copies(session_folders=good_session_concrete_folders, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, version_name=_make_versioned_results_name)
+    _time_checkpoint('make-versioned-results')
+    _print_timing_summary()
+    from pyphoplacecellanalysis.General.Batch.chained_submit_cli import ipython_friendly_exit  # noqa: E402
+    ipython_friendly_exit(0)
+## END if _make_versioned_results_name...
+
+if _use_versioned_results_name:
+    _missing_versioned_pickles: List[str] = []
+    for a_session_folder in good_session_concrete_folders:
+        _versioned_local_path, _versioned_global_path = BatchResultVersionHelpers.pickle_paths(session_basedir=a_session_folder.path, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, version_name=_use_versioned_results_name)
+        if not _versioned_local_path.is_file():
+            _missing_versioned_pickles.append(f'{a_session_folder.context} local: {_versioned_local_path}')
+        if not _versioned_global_path.is_file():
+            _missing_versioned_pickles.append(f'{a_session_folder.context} global: {_versioned_global_path}')
+    ## END for a_session_folder in good_session_concrete_folders...
+
+    if _missing_versioned_pickles:
+        print(f'ERROR: --use-versioned-results {_use_versioned_results_name!r} is missing {len(_missing_versioned_pickles)} pickle(s):')
+        for _missing_versioned_pickle in _missing_versioned_pickles:
+            print(f'  {_missing_versioned_pickle}')
+        ## END for _missing_versioned_pickle in _missing_versioned_pickles...
+
+        raise SystemExit(1)
+    print(f'cli --use-versioned-results={_use_versioned_results_name!r}: {len(good_session_concrete_folders)} session(s) have versioned local + global pickles')
+## END if _use_versioned_results_name...
 
 session_basedirs_dict: Dict[IdentifyingContext, Path] = {a_session_folder.context: a_session_folder.path for a_session_folder in good_session_concrete_folders}
 effective_included_session_contexts = [c for c in included_session_contexts if c in session_basedirs_dict]
@@ -877,6 +943,8 @@ for active_phase in phases_to_generate:
 
     active_phase_dict['override_custom_pickle_suffix'] = override_custom_pickle_suffix
     active_phase_dict['decoding_time_bin_filename_suffix'] = decoding_time_bin_filename_suffix
+    if _use_versioned_results_name:
+        active_phase_dict['versioned_results_name'] = _use_versioned_results_name
     if shared_batch_session_completion_handler_kwargs:
         active_phase_dict['batch_session_completion_handler_kwargs'] = {
             **active_phase_dict.get('batch_session_completion_handler_kwargs', {}),
@@ -1017,6 +1085,7 @@ print(f'collected_outputs_path: {collected_outputs_path}')
 print(f'global_data_root_parent_path: {global_data_root_parent_path}')
 print(f'override_custom_pickle_suffix: {override_custom_pickle_suffix}')
 print(f'decoding_time_bin_filename_suffix: {decoding_time_bin_filename_suffix}')
+print(f'versioned_results_name: {_use_versioned_results_name!r}')
 
 _has_clean_run = any(p.value == ProcessingScriptPhases.clean_run.value for p in phases_to_generate)
 if _has_clean_run:
@@ -1025,8 +1094,7 @@ else:
     print('Per-session destinations (local pickle is load-only; global pickle is written):')
 for a_session_folder in good_session_concrete_folders:
     a_basedir = a_session_folder.path
-    local_pickle_path = a_basedir.joinpath(f'loadedSessPickle{override_custom_pickle_suffix}.pkl')
-    global_pickle_path = a_basedir.joinpath('output', f'global_computation_results{override_custom_pickle_suffix}{decoding_time_bin_filename_suffix}.pkl')
+    local_pickle_path, global_pickle_path = BatchResultVersionHelpers.pickle_paths(session_basedir=a_basedir, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, version_name=_use_versioned_results_name or '')
     print(f'  {a_session_folder.context}')
     print(f'    basedir:        {a_basedir}')
     print(f'    load pickle:    {local_pickle_path}')
