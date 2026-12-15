@@ -10,7 +10,7 @@ relative to a *tree*: ``testing`` (the copies in ``./figures`` that ``copy_dropb
 inside the chosen tree, or nothing runs.
 
 The notebook that writes the panels is never changed: a dated inputs folder is used only once it is *complete* (every
-slot file present and readable) and *settled* (nothing in it changed for ``--settle-minutes``).
+slot file present and readable). Optionally ``--settle-minutes`` also skips folders that changed too recently.
 
 Subcommands (``python linked_figures.py <cmd> [--tree testing|deploy] [--figures figS8 ...]``):
     status    read-only: per figure, the dated inputs folder an update would use, and why newer ones are skipped
@@ -91,7 +91,7 @@ DATE_DIR_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 PANEL_EXTENSIONS: Tuple[str, ...] = ('.pdf', '.svg')
 SCALE_TOLERANCE: float = 0.03  ## a legacy panel within 3% of the new art's size is taken as placed at 100%
 BOUNDS_TOLERANCE_PT: float = 0.5
-DEFAULT_SETTLE_MINUTES: float = 5.0
+DEFAULT_SETTLE_MINUTES: float = 0.0  ## settle wait disabled by default; pass --settle-minutes N to require stillness
 DATE_MTIME_SLACK_DAYS: int = 1  ## a dated folder whose files were written more than this far from its name is suspicious
 
 
@@ -1180,8 +1180,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument('--manifest', type=Path, default=None, help=f'default: {DEFAULT_MANIFEST}')
     parser.add_argument('--tree', default=None, help="which tree the manifest's paths resolve in: 'testing' (default) or 'deploy'")
     parser.add_argument('--figures', nargs='*', default=None, help='figure keys (default: all in the manifest)')
-    parser.add_argument('--date', default=None, help='YYYY-MM-DD inputs folder (default: newest complete, settled one per figure)')
-    parser.add_argument('--settle-minutes', type=float, default=DEFAULT_SETTLE_MINUTES, help=f'skip inputs folders changed less than this long ago (default {DEFAULT_SETTLE_MINUTES:g}; 0 disables)')
+    parser.add_argument('--date', default=None, help='YYYY-MM-DD inputs folder (default: newest complete one per figure)')
+    parser.add_argument('--settle-minutes', type=float, default=DEFAULT_SETTLE_MINUTES, help=f'skip inputs folders changed less than this long ago (default {DEFAULT_SETTLE_MINUTES:g} = off)')
     parser.add_argument('--dry-run', action='store_true', help='report what would happen; write nothing')
     parser.add_argument('--apply', action='store_true', help='migrate: rewrite the master itself (backed up) instead of writing a review copy')
     parser.add_argument('--rebuild-pdfs', action='store_true', help='rebuild every panel PDF from its SVG even when the PDF is newer')
