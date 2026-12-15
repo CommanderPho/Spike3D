@@ -10,7 +10,7 @@ replaces its pilot copy (and the panel PDF the pipeline built from the old SVG i
 the pilot has rewritten (migrated / updated) are kept unless ``--refresh``. Replaced pilot files are moved to
 ``figures/_replaced/<timestamp>/`` rather than overwritten. A ``figures/_sync_log.json`` records what came from where.
 
-    python sync_figures.py [--dates 2|all] [--refresh] [--dry-run] [--source <Figures>]
+    python copy_dropbox_figures.py [--dates 2|all] [--refresh] [--dry-run] [--source <Figures>]
 """
 
 from __future__ import annotations

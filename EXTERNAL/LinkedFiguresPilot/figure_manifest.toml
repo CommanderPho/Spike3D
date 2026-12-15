@@ -4,7 +4,7 @@
 # keeps its own layout, and every panel in a master is a Placed Document named "slot:<name>" linked to
 # `<inputs>/<YYYY-MM-DD>/<file>.pdf` (built from `<file>.svg` with vectorcraft-cli when only the SVG exists).
 #
-# Figure paths are relative to a tree root. `testing` (the default) is the copy `sync_figures.py` makes in ./figures;
+# Figure paths are relative to a tree root. `testing` (the default) is the copy `copy_dropbox_figures.py` makes in ./figures;
 # `deploy` is the paper's Figures folder and is used only with `--tree deploy`. Every master, inputs folder and output
 # path must resolve inside the chosen tree, or nothing runs.
 #
@@ -71,7 +71,8 @@ inputs = "UneditedSources/Figure 3 - FRI Scatter/Inputs"
 key = "fig4"
 master = "Artboard 4.pdf"
 inputs = "UneditedSources/Figure 4 - P_Short Scatter over Time/Inputs"
-# The notebook's F4c overlays (bins inside passing heuristic subsequences) have no place in the current layout.
+# Legacy separate F4c exports (old notebook used panel_id 'F4c'). Current notebook paints heuristic-subseq on the main
+# ScatterOverTime_* stems when overlay_filter_panels uses (None, 'is_in_passing_heuristic_subsequence').
 ignore_files = ["ScatterOverTime_Laps_perTimeBin_F4c", "ScatterOverTime_PBEs_perTimeBin_F4c"]
 # ".vectorcraft": two hidden Placed Documents (kdiba_4_figure4_summary_four_bar-{Laps,PBEs}) whose files are gone.
 purge_hidden_containing = [".svg", ".vectorcraft"]

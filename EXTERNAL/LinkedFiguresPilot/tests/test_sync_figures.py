@@ -1,4 +1,4 @@
-"""Offline tests for sync_figures.py: inputs mirror the source, migrated pilot masters survive, stale PDFs are set aside."""
+"""Offline tests for copy_dropbox_figures.py: inputs mirror the source, migrated pilot masters survive, stale PDFs are set aside."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import os
 import time
 from pathlib import Path
 
-from sync_figures import sync
+from copy_dropbox_figures import sync
 
 
 def _write(p: Path, text: str, mtime: float) -> None:

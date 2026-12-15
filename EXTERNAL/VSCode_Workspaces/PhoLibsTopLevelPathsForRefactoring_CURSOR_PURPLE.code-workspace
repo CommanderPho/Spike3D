@@ -24,6 +24,9 @@
         },
         {
             "path": "../../../DM2021"
+        },
+        {
+            "path": "../../../mpl_figure_editor"
         }
     ],
     "settings": {

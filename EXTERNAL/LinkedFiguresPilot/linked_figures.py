@@ -5,7 +5,7 @@ named ``slot:<name>``, linked to ``<inputs>/<YYYY-MM-DD>/<file>.pdf``. Updating 
 ``links.relink`` to a newer dated folder: no hardcoded geometry, no live GUI, the layout stays in the master.
 
 Which files go into which master is listed once, in ``figure_manifest.toml`` (see :func:`load_manifest`). Its paths are
-relative to a *tree*: ``testing`` (the copies in ``./figures`` that ``sync_figures.py`` makes; the default) or ``deploy``
+relative to a *tree*: ``testing`` (the copies in ``./figures`` that ``copy_dropbox_figures.py`` makes; the default) or ``deploy``
 (the paper's ``Figures`` folder; only with ``--tree deploy``). Every master, inputs folder and output path must resolve
 inside the chosen tree, or nothing runs.
 
@@ -18,10 +18,12 @@ Subcommands (``python linked_figures.py <cmd> [--tree testing|deploy] [--figures
     migrate   one-time: replace each embedded panel with a linked PDF placed where the visible panel is,
               delete hidden leftover copies; writes ``<master>__LINKED_REVIEW.pdf`` unless ``--apply``
     update    relink every slot to the chosen inputs folder, verify, back up and swap the master, write a report
-              (a figure already linked to those very files is left alone)
+              (a figure already linked to those very files is left alone); on the testing tree, runs
+              ``copy_dropbox_figures`` first (``--no-sync`` to skip)
     verify    read-only: every slot linked, visible and current; static figures' links present; published links intact
     build     update every figure, verify all, copy the finished PDFs (+ PNG previews, build.json, index.html) to
-              ``<tree>/_final/<YYYY-MM-DD>/``; exits non-zero if any figure failed (a failed figure is never swapped)
+              ``<tree>/_final/<YYYY-MM-DD>/``; exits non-zero if any figure failed (a failed figure is never swapped);
+              on the testing tree, runs ``copy_dropbox_figures`` first (``--no-sync`` to skip)
 """
 
 from __future__ import annotations
@@ -57,6 +59,8 @@ if str(_VC_SRC) not in sys.path:
 from vectorcraft_scripting.cli import run_cli, abs_path, dumps_params, parse_json_lines  # noqa: E402
 from vectorcraft_scripting.client import VectorCraftClient as _BaseClient  # noqa: E402
 from vectorcraft_scripting.find import bounds_xywh  # noqa: E402
+
+from copy_dropbox_figures import DEFAULT_SOURCE as DROPBOX_FIGURES_SOURCE, sync as sync_dropbox_figures  # noqa: E402
 
 
 class VectorCraftClient(_BaseClient):
@@ -1163,6 +1167,13 @@ def _print(obj: Any) -> None:
     sys.stdout.write(json.dumps(obj, indent=2, default=str, ensure_ascii=False) + '\n')
 
 
+def sync_testing_tree_from_dropbox(sandbox: Path, *, dry_run: bool = False) -> Dict[str, List[str]]:
+    """Refresh the local testing tree from Dropbox via :func:`copy_dropbox_figures.sync` (inputs always; masters kept)."""
+    log = sync_dropbox_figures(DROPBOX_FIGURES_SOURCE, sandbox, n_dates=2, refresh=False, dry_run=dry_run)
+    sys.stderr.write(f"synced Dropbox -> {sandbox.as_posix()}: " + ', '.join(f'{k}={len(v)}' for k, v in log.items()) + '\n')
+    return log
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog='python linked_figures.py', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('command', choices=('status', 'layers', 'migrate', 'update', 'verify', 'build'))
@@ -1175,6 +1186,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument('--apply', action='store_true', help='migrate: rewrite the master itself (backed up) instead of writing a review copy')
     parser.add_argument('--rebuild-pdfs', action='store_true', help='rebuild every panel PDF from its SVG even when the PDF is newer')
     parser.add_argument('--force', action='store_true', help='write even though VectorCraft is running (do not save any master it has open)')
+    parser.add_argument('--no-sync', action='store_true', help='skip refreshing the testing tree from Dropbox before update/build (default is to sync)')
     args = parser.parse_args(argv)
 
     manifest = load_manifest(args.manifest, tree=args.tree)
@@ -1198,6 +1210,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         out = {fig.key: verify_figure(client, manifest, fig) for fig in figs}
         _print(out)
         return 0 if all(v['ok'] for v in out.values()) else 1
+    if args.command in ('update', 'build') and not args.no_sync and manifest.tree == 'testing':
+        sync_testing_tree_from_dropbox(manifest.sandbox)  ## real sync even for `update --dry-run`, so the report sees fresh inputs
     writes = args.command in ('update', 'build') or (args.command == 'migrate' and args.apply)
     if writes and not args.dry_run:
         try:
@@ -1213,7 +1227,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         brief = {}
         for k, r in summary['figures'].items():
             result = (r.get('update') or {}).get('result') or ('static' if r['static'] else ('on hold' if r['hold'] else None))
-            brief[k] = {'ok': r['ok'], 'result': result, 'error': r.get('error'), 'problems': (r.get('verify') or {}).get('problems')}
+            brief[k] = {'ok': r['ok'], 'result': result, 'final': (r.get('final') or {}).get('path'), 'error': r.get('error'), 'problems': (r.get('verify') or {}).get('problems')}
         ## END for k, r in summary['figures'].items()...
         _print({k: v for k, v in summary.items() if k != 'figures'} | {'figures': brief})
         return 0 if summary['ok'] else 1

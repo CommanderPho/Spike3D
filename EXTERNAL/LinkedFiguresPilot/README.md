@@ -36,7 +36,7 @@ This replaces **step 2** of the paper-figure workflow: the `VectorCraft_Scriptin
 
 | Tree | Root | Used when |
 |---|---|---|
-| `testing` (default) | `./figures`, the copies made by `sync_figures.py` | always, unless `--tree deploy` |
+| `testing` (default) | `./figures`, the copies made by `copy_dropbox_figures.py` | always, unless `--tree deploy` |
 | `deploy` | the paper's `Figures` folder | only with `--tree deploy` |
 
 Every master, inputs folder and output path must resolve inside the chosen tree, or nothing runs.
@@ -66,7 +66,7 @@ $py = "..\VectorCraft_Scripting\.venv\Scripts\python.exe"
 & $py linked_figures.py migrate --figures fig5         # one-time per figure: writes <master>__LINKED_REVIEW.pdf + report
 & $py linked_figures.py migrate --figures fig5 --apply # one-time: rewrites the master (backed up to _BAK/)
 & $py linked_figures.py update --figures fig4 --dry-run
-& $py sync_figures.py --refresh                        # refresh the testing copies from the deploy tree
+& $py copy_dropbox_figures.py --refresh                        # refresh the testing copies from the deploy tree
 & $py -m pytest -q tests                               # offline unit tests
 ```
 
@@ -86,7 +86,7 @@ Options:
 - `--rebuild-pdfs`: re-render panel PDFs from their SVGs.
 - `--force`: write while VectorCraft is running. Without it, `update`, `build` and `migrate --apply` refuse to run, because a save in the app would overwrite the update.
 
-`sync_figures.py` options:
+`copy_dropbox_figures.py` options:
 - `--dates N|all`: how many dated folders to copy per figure.
 - `--refresh`: replace pilot copies that differ from the source; old copies go to `figures/_replaced/<time>/`.
 - `--dry-run`.
@@ -107,7 +107,7 @@ To release a held figure: fix the layout or content, remove its `hold` line, the
 
 - `linked_figures.py`: the pipeline and its CLI.
 - `figure_manifest.toml`: the figure list.
-- `sync_figures.py`: makes the pilot copies.
+- `copy_dropbox_figures.py`: makes the pilot copies.
 - `tests/`: offline tests. A fake `vectorcraft-cli` covers verification and the up-to-date/kept paths.
 - `figures/` and `reports/`: pilot copies and reports (git-ignored).
 - `reports/_earlier_runs_in_real_tree/`: the first S8 trials, which ran in the deploy tree before this folder existed.
