@@ -4,10 +4,10 @@ overview: Stop one NaN time bin from wiping an epoch marginal by averaging only 
 todos:
   - id: add-epoch-aggregate-helper
     content: Add _aggregate_per_timebin_marginal_over_epoch (nansum + zero/nonfinite denom -> NaN)
-    status: in_progress
+    status: completed
   - id: wire-three-call-sites
     content: Use the helper in determine_directional_likelihoods, determine_long_short_likelihoods, and determine_non_marginalized_decoder_likelihoods
-    status: pending
+    status: completed
 isProject: false
 ---
 

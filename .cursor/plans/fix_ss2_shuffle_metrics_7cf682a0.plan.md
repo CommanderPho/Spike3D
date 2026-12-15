@@ -4,10 +4,10 @@ overview: Align shuffle primary travel with displacement_cm and derive same_thre
 todos:
   - id: dtrav-displacement
     content: Switch ss2_mseq_dtrav / ss2_sum_seq_dtrav (+ main-run tiebreak) to |displacement_cm| and update docstring
-    status: pending
+    status: completed
   - id: same-thresh-track
     content: Derive same_thresh_cm as 0.05 * long_LR track length before extract_from_decoded_results
-    status: pending
+    status: completed
 isProject: false
 ---
 
