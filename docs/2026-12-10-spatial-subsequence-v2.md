@@ -54,24 +54,24 @@ A missing input passes its gate. The evidence itself is always reported as `mean
 
 A hole of at most `max_bridge_bins` (2) bins is bridged, so the bins on either side stay in one segment. A longer gap starts a new segment. This step is the same as in v1. Bridged holes that end up inside a kept run are counted as intrusions (step 7).
 
-### 3. Set aside off-path flickers
+### 3. Set aside off-path blips
 
-A run of at most `max_ignore_bins` (2) interior bins is a flicker when all of these hold:
+A run of at most `max_ignore_bins` (2) interior bins is a blip when all of these hold:
 
 1. **The neighbours agree.** A straight line through up to 3 bins on each side, fitted against time, passes within `same_thresh_cm` of each of those bins.
 2. **The run is off the path.** Every bin in the run is more than `same_thresh_cm` from that line. It is also that far from the straight line between its two nearest neighbours.
 3. **The run doesn't continue either side.** No bin in the run lies within `same_thresh_cm` of the line through the left neighbours extended forward, or through the right neighbours extended backward. This keeps a real turnaround peak or a step in a staircase.
 
 Other rules:
-- The first and last bins of a segment are never flickers.
+- The first and last bins of a segment are never blips.
 - Shorter runs are tested first, left to right.
-- A bin already flagged is not used as a neighbour, so several flickers in one trajectory are all found. This fixes F8 and F9.
-- Flickers are removed from the path before steps 4–6, so a flicker can't break a run, start a direction change or hide a jump.
-- A flicker inside a kept run is reported as an intrusion (code `intr`); one outside any run gets code `flick`.
+- A bin already flagged is not used as a neighbour, so several blips in one trajectory are all found. This fixes F8 and F9.
+- Blips are removed from the path before steps 4–6, so a blip can't break a run, start a direction change or hide a jump.
+- A blip inside a kept run is reported as an intrusion (code `intr`); one outside any run gets code `blip`.
 
 ### 4. Split at jumps
 
-The remaining bins are split wherever two consecutive bins are more than `max_jump_distance_cm` (60 cm) apart. Because flickers are already gone, the jump is measured between bins that are really on the path, including across a bridged hole.
+The remaining bins are split wherever two consecutive bins are more than `max_jump_distance_cm` (60 cm) apart. Because blips are already gone, the jump is measured between bins that are really on the path, including across a bridged hole.
 
 v2 applies this to every piece, not only the longest one (fixes F11). With the optional `max_speed_cm_per_s`, v2 also splits where `|Δx| / Δt` is too high, using the real Δt across holes.
 
@@ -109,7 +109,7 @@ Each leg is tested in this order. The first failure gives its code:
 
 In a leg that passes:
 - its bins get code `kept`;
-- every bin between its first and last bin that is not a member is an intrusion, code `intr`: a bridged PLI or evidence hole, or a flicker;
+- every bin between its first and last bin that is not a member is an intrusion, code `intr`: a bridged PLI or evidence hole, or a blip;
 - `end_t` is clipped to the PBE stop (fixes F17).
 
 ### 8. Group concurrent runs across decoders
@@ -139,7 +139,7 @@ Redundant runs stay in the output. Downstream analyses count them unless you pas
 
 | Case | v1 | v2 |
 |---|---|---|
-| A. Ramp with two 1-bin flickers | two runs; one ends on the 230 cm flicker; 5 bins dropped | one 12-bin run, 2 intrusions |
+| A. Ramp with two 1-bin blips | two runs; one ends on the 230 cm blip; 5 bins dropped | one 12-bin run, 2 intrusions |
 | B. Slow out-and-back (6–8 cm/bin) | nothing; the anchor-based stationary rule eats the turn | outbound and return legs |
 | C. 95 cm jump in a short piece | a run across the jump (127 cm "travel") | jump split; the 2 bins before it and the 2-bin dip after it are too short |
 | D. Dwell, then ramp | dwell removed, ramp kept | same |
@@ -165,15 +165,15 @@ The optional gates (`min_abs_linear_fit_r`, `min_displacement_cm`, `min_duration
 
 ![What v2 reports for each run](figures/2026-12-10_subsequence_v2/fig4_v2_run_metrics.png)
 
-Figure 4 shows one 12-bin trace with a 1-bin flicker, a 7.7 cm backtrack and a 3.9 cm retreat at the end. Both reversals are smaller than `same_thresh_cm`, so they stay in the leg.
-- **v1** cuts the trace at the flicker. Bins 7–8 (the flicker and the bin after it) become too short, and the event is reported as two runs: 6 bins and 4 bins.
-- **v2** sets the flicker aside and keeps one 11-member run with 1 intrusion.
+Figure 4 shows one 12-bin trace with a 1-bin blip, a 7.7 cm backtrack and a 3.9 cm retreat at the end. Both reversals are smaller than `same_thresh_cm`, so they stay in the leg.
+- **v1** cuts the trace at the blip. Bins 7–8 (the blip and the bin after it) become too short, and the event is reported as two runs: 6 bins and 4 bins.
+- **v2** sets the blip aside and keeps one 11-member run with 1 intrusion.
 
-All of v2's geometric metrics use member bins only, so the flicker never enters them:
+All of v2's geometric metrics use member bins only, so the blip never enters them:
 - **Path length** (`total_distance_traveled`, 119.6 cm) includes both backtracks.
 - **Span** (100.3 cm) is max − min.
 - **Displacement** (96.4 cm) is |last − first|. It is smaller than the span because of the final retreat.
-- **`max_step_cm`** is the largest step between consecutive members, so a flicker would not set it.
+- **`max_step_cm`** is the largest step between consecutive members, so a blip would not set it.
 
 The evidence means (`mean_pli_score`, `mean_active_cells`, `mean_mass_share`) are also taken over member bins.
 
@@ -191,7 +191,7 @@ Figure 6 runs both algorithms on 400 generated PBEs with known ("planted") paths
   - a sharp posterior parked in one place, with 2.5 cm jitter (15%);
   - a sharp posterior at a random place every bin (15%).
 - **Planted paths:** 5–14 bins, 8–25 cm per bin, 3 cm jitter.
-- **Artefacts in each interior bin of a path:** a flicker with probability 0.08, a PLI hole with probability 0.06.
+- **Artefacts in each interior bin of a path:** a blip with probability 0.08, a PLI hole with probability 0.06.
 
 **Matching:** a planted path is recovered when one run on the same decoder, in the same direction, covers at least half of its bins. A run that overlaps no planted path (including the partner's duplicate) counts as unmatched.
 
@@ -218,7 +218,7 @@ The full table is `fig6_v1_vs_v2_population_benchmark_summary.csv`. Seeds 7, 11 
 | Duplicated-path PBEs called concurrent, non-redundant decoders | 0.00–0.02 |
 
 **What it shows:**
-- **v2 recovers more of each planted path, in one piece.** It loses fewer paths, covers more of their bins and splits them less. This follows from steps 3–6: flickers no longer cut runs, every piece is split at jumps, and turns are found by hysteresis.
+- **v2 recovers more of each planted path, in one piece.** It loses fewer paths, covers more of their bins and splits them less. This follows from steps 3–6: blips no longer cut runs, every piece is split at jumps, and turns are found by hysteresis.
 - **`n_decoders_in_joint_nonredundant` removes the duplicated-path concurrency** that both algorithms report when all decoders are counted. Real two-track concurrency drops from 0.92 to 0.84 (0.84–1.00 across seeds); the PBEs lost are the coincident paths described in step 9.
 - **v2 finds more short runs in noise (a trade-off).** On PBEs made of sharp random positions, v2 finds roughly twice as many unmatched runs as v1 (1.9–2.6× across seeds). 71% of them have exactly 3 members, the `min_moving_bins` minimum (panel f). v2 applies your three-bin minimum as stated; v1's extra rules happened to suppress many such triples.
 - **v2 also keeps a few runs in parked posteriors.** Jitter now and then makes the range of a short stretch exceed `same_thresh_cm`, and v2's range test is stricter than v1's anchor test (step 5).
@@ -247,11 +247,11 @@ One row per run that is in a joint. `algorithm='v2'` returns v1's columns, with 
 The v1 columns differ as follows in v2:
 - `total_distance_traveled` is the path length over member bins only.
 - `track_coverage_score` is `span_cm` divided by the decoder's track length.
-- `n_intrusion_bins` counts holes and flickers inside the run.
+- `n_intrusion_bins` counts holes and blips inside the run.
 
 `return_debug=True` returns v1's debug keys, with v2 meanings, plus:
 - `evidence_by_decoder`
-- `flick_by_decoder`
+- `blip_by_decoder`
 - `runs` (every kept run, before grouping)
 - `params['resolved_max_stationary_duration_s']`
 
@@ -325,11 +325,11 @@ The flag is off by default because it changes the dRE / qRE counts. Turn it on o
 The raw `mseq_*` / `HeuristicScoresTuple` scores, their shuffle nulls (`compute_shuffle_scalar_scores`) and `ripple_subsequences_df` had the same bugs. They now use the same helpers by default.
 
 **Partition changes:**
-- **Flickers** (F8, F9): found with `detect_off_path_intrusions`.
+- **Blips** (F8, F9): found with `detect_off_path_intrusions`.
 - **Direction splits** (F6): made with `hysteresis_monotone_legs`.
-- **Bridge jump check:** measured between the bins on the path, not from a flicker.
+- **Bridge jump check:** measured between the bins on the path, not from a blip.
 - **`max_jump_distance_cm`** (F11): enforced on every subsequence.
-- **`is_intrusion`** (F10): marks only bins that were bridged or are flickers.
+- **`is_intrusion`** (F10): marks only bins that were bridged or are blips.
 
 **Scoring changes:**
 - `build_all_score_computations_fn_dict` bound every lambda to the last function, so `total_distance_traveled` returned track coverage.

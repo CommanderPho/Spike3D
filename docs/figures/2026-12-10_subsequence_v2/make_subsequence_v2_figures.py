@@ -36,10 +36,10 @@ nan = np.nan
 DECODER_COLORS = dict(S.DECODER_COLOR_DICT)
 ## Same colors as the epoch browser (`SpatialSubsequencePosthocExplorer.BIN_REASON_COLOR_DICT`), plus 'kept':
 REASON_COLORS = {'pli': '#9467bd', 'stat': '#ff7f0e', 'short': '#17becf', 'trv': '#bcbd22', 'intr': '#d62728', 'kept': '#c6dbef',
-    'flick': '#e377c2', 'spk': '#8c564b', 'mass': '#7f7f7f', 'dur': '#2ca02c', 'disp': '#1f77b4', 'fit': '#d62728'}
-REASON_LETTER = {'pli': '·', 'stat': 'S', 'short': 's', 'trv': 't', 'intr': 'i', 'kept': 'K', 'flick': 'f', 'spk': 'p', 'mass': 'm', 'dur': 'd', 'disp': 'D', 'fit': 'F'}
+    'blip': '#e377c2', 'spk': '#8c564b', 'mass': '#7f7f7f', 'dur': '#2ca02c', 'disp': '#1f77b4', 'fit': '#d62728'}
+REASON_LETTER = {'pli': '·', 'stat': 'S', 'short': 's', 'trv': 't', 'intr': 'i', 'kept': 'K', 'blip': 'b', 'spk': 'p', 'mass': 'm', 'dur': 'd', 'disp': 'D', 'fit': 'F'}
 JOINT_COLORS = ['#fff1b8', '#dff0d8', '#f9dff0', '#e1ecf7']
-FLICK_COLOR = '#e377c2'
+BLIP_COLOR = '#e377c2'
 STAT_COLOR = '0.55'
 JUMP_COLOR = '#d4a017'
 DIR_COLORS = {1: '#0077BB', -1: '#EE7733', 0: '0.6'}
@@ -49,8 +49,8 @@ DIR_COLORS = {1: '#0077BB', -1: '#EE7733', 0: '0.6'}
 # Synthetic epochs                                                                                                     #
 # ==================================================================================================================== #
 CASES_SINGLE: List[Dict[str, Any]] = [
-    dict(title='A. Ramp with two 1-bin flickers', traces={'long_LR': [50, 65, 80, 95, 200, 110, 125, 140, 230, 155, 170, 185]},
-         note='v1 cuts the ramp at each flicker and loses 5 of its 12 bins. v2 removes each flicker because it lies off the line through its neighbours, and keeps one run with 2 intrusion bins.'),
+    dict(title='A. Ramp with two 1-bin blips', traces={'long_LR': [50, 65, 80, 95, 200, 110, 125, 140, 230, 155, 170, 185]},
+         note='v1 cuts the ramp at each blip and loses 5 of its 12 bins. v2 removes each blip because it lies off the line through its neighbours, and keeps one run with 2 intrusion bins.'),
     dict(title='B. Slow out-and-back (6-8 cm per bin)', traces={'long_LR': [50, 58, 66, 74, 82, 90, 84, 78, 72, 66, 60, 54]},
          note='v1 finds nothing: its stationary rule counts bins near an anchor and its direction split compares single steps. v2 splits at the turn by hysteresis (accumulated retreat > same_thresh_cm) and keeps both legs.'),
     dict(title='C. 95 cm jump inside a short piece', traces={'long_LR': [230, 215, 120, 105, 120, 135, 150, 165, 180, 195, 210]},
@@ -111,7 +111,7 @@ def draw_reason_strip(ax, dbg: Dict[str, Any], n_t: int):
 
 
 def draw_run_markers(ax, dbg: Dict[str, Any], name: str, t: np.ndarray, show_pl_dots: bool = True):
-    """Background dots (PLI-passing MAP), stationary, flicker and intrusion markers for one decoder."""
+    """Background dots (PLI-passing MAP), stationary, blip and intrusion markers for one decoder."""
     color = DECODER_COLORS.get(name, 'black')
     raw = np.asarray(dbg['raw_map_by_decoder'][name], dtype=float)
     reason = np.asarray(dbg['reason_by_decoder'][name], dtype=object)
@@ -120,8 +120,8 @@ def draw_run_markers(ax, dbg: Dict[str, Any], name: str, t: np.ndarray, show_pl_
         ax.scatter(t[is_pl], raw[is_pl], s=14, color=color, alpha=0.35, linewidths=0, zorder=2)
     m = (reason == 'stat')
     ax.scatter(t[m], raw[m], s=26, facecolors='none', edgecolors=STAT_COLOR, linewidths=1.0, zorder=3)
-    m = (reason == 'flick')
-    ax.scatter(t[m], raw[m], s=30, color=FLICK_COLOR, marker='D', linewidths=0, zorder=5)
+    m = (reason == 'blip')
+    ax.scatter(t[m], raw[m], s=30, color=BLIP_COLOR, marker='D', linewidths=0, zorder=5)
     m = (reason == 'intr') & is_pl
     ax.scatter(t[m], raw[m], s=34, color='#d62728', marker='x', linewidths=1.3, zorder=5)
     m = (reason == 'intr') & (~is_pl)
@@ -182,11 +182,11 @@ def draw_result(ax, dbg: Dict[str, Any], df: pd.DataFrame, algorithm: str):
 
 
 def legend_handles(include_v2_codes: bool = True) -> List[Any]:
-    codes = ['kept', 'pli', 'stat', 'short', 'trv', 'intr'] + (['flick'] if include_v2_codes else [])
+    codes = ['kept', 'pli', 'stat', 'short', 'trv', 'intr'] + (['blip'] if include_v2_codes else [])
     handles = [Patch(facecolor=REASON_COLORS[c], edgecolor='none', label=f'{REASON_LETTER[c]} {c}') for c in codes]
     handles += [Line2D([0], [0], color='0.2', marker='o', linewidth=2.2, markersize=3.5, label='kept run (arrow = direction)'),
         Line2D([0], [0], color='none', marker='o', markerfacecolor='none', markeredgecolor=STAT_COLOR, label='stationary bin'),
-        Line2D([0], [0], color='none', marker='D', markerfacecolor=FLICK_COLOR, markeredgecolor='none', label='flicker (outside runs)'),
+        Line2D([0], [0], color='none', marker='D', markerfacecolor=BLIP_COLOR, markeredgecolor='none', label='blip (outside runs)'),
         Line2D([0], [0], color='none', marker='x', markeredgecolor='#d62728', label='intrusion in a run (| = PLI hole)'),
         Line2D([0], [0], color=JUMP_COLOR, linestyle=':', linewidth=1.8, label='jump split'),
         Patch(facecolor=JOINT_COLORS[0], edgecolor='none', label='joint group')]
@@ -238,15 +238,15 @@ def replicate_v2_steps(trace: List[float]) -> Dict[str, Any]:
     gated = np.where(is_pl, raw, np.nan)
     thresh = float(params['same_thresh_cm'])
     max_stat_dur = S._v2_resolve_max_stationary_duration_s(params, edges)
-    out = dict(df=df, dbg=dbg, n_t=n_t, raw=raw, is_pl=is_pl, gated=gated, segments=[], flick=[], jumps=[], jump_pieces=[], stat=[], legs=[], max_stat_dur=max_stat_dur)
+    out = dict(df=df, dbg=dbg, n_t=n_t, raw=raw, is_pl=is_pl, gated=gated, segments=[], blip=[], jumps=[], jump_pieces=[], stat=[], legs=[], max_stat_dur=max_stat_dur)
     for seg_start, seg_end in S._finite_segments(gated, max_bridge_bins=int(params['max_bridge_bins'])):
         seg_idx = int(seg_start) + np.flatnonzero(np.isfinite(gated[seg_start:seg_end]))
         if len(seg_idx) < 1:
             continue
         out['segments'].append((int(seg_idx[0]), int(seg_idx[-1]), seg_idx))
-        is_flick = S._v2_find_intrusions(gated[seg_idx], centers[seg_idx], same_thresh_cm=thresh, max_ignore_bins=int(params['max_ignore_bins']))
-        out['flick'] += seg_idx[is_flick].tolist()
-        clean = seg_idx[~is_flick]
+        is_blip = S._v2_find_intrusions(gated[seg_idx], centers[seg_idx], same_thresh_cm=thresh, max_ignore_bins=int(params['max_ignore_bins']))
+        out['blip'] += seg_idx[is_blip].tolist()
+        clean = seg_idx[~is_blip]
         for piece in S._v2_split_on_jumps(clean, gated[clean], centers[clean], max_jump_distance_cm=float(params['max_jump_distance_cm']), jump_splits_out=out['jumps']):
             out['jump_pieces'].append(piece)
             is_stat = S._v2_stationary_mask(gated[piece], edges[piece], edges[piece + 1], same_thresh_cm=thresh, max_stationary_duration_s=max_stat_dur)
@@ -276,11 +276,11 @@ def step_figure(out_name: str) -> Path:
     titles = [
         '1. PLI gate: a bin whose posterior is not position-like (score < 0.55, purple) becomes a hole',
         '2. Bridge holes of <= max_bridge_bins (2) bins (hatched); a longer gap starts a new segment (shaded)',
-        '3. Flickers: a run of <= max_ignore_bins bins off the line through its neighbours is set aside (pink)',
+        '3. Blips: a run of <= max_ignore_bins bins off the line through its neighbours is set aside (pink)',
         '4. Jumps: split wherever consecutive remaining bins are > max_jump_distance_cm (60 cm) apart (dotted)',
         f'5. Stationary: range <= same_thresh_cm for longer than max_stationary_bins x bin width ({1e3 * st["max_stat_dur"]:.0f} ms) is removed (gray)',
         '6. Direction legs by hysteresis: a leg ends at its extremum once the path retreats > same_thresh_cm (blue up, orange down)',
-        '7. Run gates: keep legs with >= min_moving_bins bins whose span > same_thresh_cm; holes and flickers inside become intrusions',
+        '7. Run gates: keep legs with >= min_moving_bins bins whose span > same_thresh_cm; holes and blips inside become intrusions',
     ]
     height_ratios = [1.0] * len(titles) + [0.32]
     fig = plt.figure(figsize=(14.0, 2.05 * len(titles) + 1.2))
@@ -305,15 +305,15 @@ def step_figure(out_name: str) -> Path:
         _shade_bins(ax, holes, facecolor='none', hatch='///', edgecolor='0.5')
         ax.text(0.5 * (s + e), Y_LIM[1] - 3.0, f'segment {k + 1}', ha='center', va='top', fontsize=7)
     ax.scatter(t[is_pl], raw[is_pl], s=16, color='black', zorder=3)
-    ## 3. flickers
+    ## 3. blips
     ax = axes[2]
     for s, e, seg_idx in st['segments']:
         ax.plot(seg_idx, gated[seg_idx], '-o', color='0.75', markersize=3, linewidth=1.0, zorder=2)
-        clean = np.asarray([b for b in seg_idx if b not in st['flick']], dtype=int)
+        clean = np.asarray([b for b in seg_idx if b not in st['blip']], dtype=int)
         ax.plot(clean, gated[clean], '-o', color='black', markersize=3, linewidth=1.2, zorder=3)
-    ax.scatter(st['flick'], gated[st['flick']], s=46, color=FLICK_COLOR, marker='D', zorder=5)
-    for b in st['flick']:
-        ax.annotate('flicker', xy=(b, gated[b]), xytext=(b + 1.2, gated[b] + 4.0), fontsize=7, color=FLICK_COLOR, arrowprops=dict(arrowstyle='-', color=FLICK_COLOR))
+    ax.scatter(st['blip'], gated[st['blip']], s=46, color=BLIP_COLOR, marker='D', zorder=5)
+    for b in st['blip']:
+        ax.annotate('blip', xy=(b, gated[b]), xytext=(b + 1.2, gated[b] + 4.0), fontsize=7, color=BLIP_COLOR, arrowprops=dict(arrowstyle='-', color=BLIP_COLOR))
     ## 4. jumps
     ax = axes[3]
     for k, piece in enumerate(st['jump_pieces']):
@@ -368,7 +368,7 @@ def step_figure(out_name: str) -> Path:
 # ==================================================================================================================== #
 # Per-run metrics and evidence                                                                                          #
 # ==================================================================================================================== #
-## Gaussian posteriors (width in cm) so the PLI score varies; NaN = uniform column. Bin 7 is a 1-bin flicker.
+## Gaussian posteriors (width in cm) so the PLI score varies; NaN = uniform column. Bin 7 is a 1-bin blip.
 METRIC_TRACE: List[float] = [nan, 70, 82, 95, 91, 104, 118, 230, 131, 145, 158, 170, 165, nan]
 METRIC_WIDTHS: List[float] = [0, 5, 6, 4, 7, 5, 9, 6, 5, 11, 6, 5, 7, 0]
 METRIC_SPIKE_RATES: List[float] = [0.05, 0.3, 0.35, 0.25, 0.3, 0.4, 0.2, 0.3, 0.35, 0.15, 0.3, 0.35, 0.3, 0.05]  # per cell per bin, 40 cells
@@ -411,11 +411,11 @@ def metrics_figure(out_name: str) -> Path:
     ax_tab = fig.add_subplot(gs[:, 1])
     t_edges_ms = 1e3 * edges
 
-    ## (a) posterior, members, flicker, fitted line and the geometric metrics
+    ## (a) posterior, members, blip, fitted line and the geometric metrics
     ax.imshow(P, origin='lower', aspect='auto', interpolation='nearest', cmap='Greys', extent=(t_edges_ms[0], t_edges_ms[-1], X_EDGES[0], X_EDGES[-1]), vmin=0.0, vmax=float(np.nanmax(P)) * 0.9)
     ax.plot(t_ms[members], x, '-o', color=DIR_COLORS[1], linewidth=2.0, markersize=4.5, zorder=4, label='member bins (MAP)')
-    flick_bins = np.flatnonzero(reason == 'intr')
-    ax.scatter(t_ms[flick_bins], raw[flick_bins], s=60, color=FLICK_COLOR, marker='D', zorder=5, label='flicker inside the run (intrusion, not a member)')
+    blip_bins = np.flatnonzero(reason == 'intr')
+    ax.scatter(t_ms[blip_bins], raw[blip_bins], s=60, color=BLIP_COLOR, marker='D', zorder=5, label='blip inside the run (intrusion, not a member)')
     slope, intercept = np.polyfit(t_ms[members], x, 1)
     tt = np.array([t_ms[members[0]], t_ms[members[-1]]])
     ax.plot(tt, slope * tt + intercept, '--', color='0.15', linewidth=1.2, zorder=3, label=f'least-squares line (linear_fit_r = {row["linear_fit_r"]:+.3f})')
@@ -444,12 +444,12 @@ def metrics_figure(out_name: str) -> Path:
     ax.set_ylabel('position (cm)', fontsize=8)
     ax.set_ylim(X_EDGES[0], X_EDGES[-1])
     ax.legend(loc='upper left', fontsize=7.5, frameon=True, framealpha=0.9)
-    ax.set_title('a. One v2 run: geometric metrics are computed on member bins only (the flicker is excluded)', loc='left', fontsize=9.5)
+    ax.set_title('a. One v2 run: geometric metrics are computed on member bins only (the blip is excluded)', loc='left', fontsize=9.5)
     ax.tick_params(labelsize=7, labelbottom=False)
 
     ## (b) PLI score
     score = np.asarray(dbg2['score_by_decoder']['long_LR'], dtype=float)
-    bar_colors = [REASON_COLORS['pli'] if (r == 'pli') else (FLICK_COLOR if r == 'intr' else '#9ecae1') for r in reason]
+    bar_colors = [REASON_COLORS['pli'] if (r == 'pli') else (BLIP_COLOR if r == 'intr' else '#9ecae1') for r in reason]
     ax_pli.bar(t_ms, score, width=1e3 * DT * 0.85, color=bar_colors, edgecolor='none')
     ax_pli.axhline(float(dbg2['position_like_score_cutoff']), color=REASON_COLORS['pli'], linestyle='--', linewidth=1.0)
     ax_pli.text(t_edges_ms[-1], float(dbg2['position_like_score_cutoff']) + 0.02, 'cutoff 0.55', ha='right', va='bottom', fontsize=7, color=REASON_COLORS['pli'])
@@ -485,7 +485,7 @@ def metrics_figure(out_name: str) -> Path:
     cell_rows = [
         ('runs found', f'{len(df1)}: bins {", ".join(v1_rows)}', f'1: bins {int(row["start_bin"])}-{int(row["end_bin"])}'),
         ('n_member_bins', ' + '.join(str(int(v)) for v in df1['n_member_bins']), f'{int(row["n_member_bins"])}'),
-        ('n_intrusion_bins', ' + '.join(str(int(v)) for v in df1['n_intrusion_bins']), f'{int(row["n_intrusion_bins"])} (the flicker)'),
+        ('n_intrusion_bins', ' + '.join(str(int(v)) for v in df1['n_intrusion_bins']), f'{int(row["n_intrusion_bins"])} (the blip)'),
         ('total_distance_traveled', ' + '.join(f'{v:.1f}' for v in df1['total_distance_traveled']), f'{row["total_distance_traveled"]:.1f} (path length)'),
         ('track_coverage_score', ' + '.join(f'{v:.3f}' for v in df1['track_coverage_score']), f'{row["track_coverage_score"]:.3f} (span / 214 cm)'),
         ('displacement_cm', '-', f'{row["displacement_cm"]:.1f}'),
@@ -508,8 +508,8 @@ def metrics_figure(out_name: str) -> Path:
             cell.set_facecolor('0.92')
             cell.set_text_props(fontweight='bold')
     ax_tab.set_title('d. The same trace in v1 and v2 (default parameters)', loc='left', fontsize=9.5)
-    ax_tab.text(0.0, 0.03, 'v1 cuts the run at the flicker: bins 7-8 are too short,\nso the 230 cm flicker and the 131 cm bin after it are lost,\nand the event is reported as two shorter runs.\n\n'
-        'v2 sets the flicker aside, keeps one 11-bin run,\nand reports its displacement, span, duration, speed,\nfit and evidence.', transform=ax_tab.transAxes, fontsize=8, va='bottom', ha='left')
+    ax_tab.text(0.0, 0.03, 'v1 cuts the run at the blip: bins 7-8 are too short,\nso the 230 cm blip and the 131 cm bin after it are lost,\nand the event is reported as two shorter runs.\n\n'
+        'v2 sets the blip aside, keeps one 11-bin run,\nand reports its displacement, span, duration, speed,\nfit and evidence.', transform=ax_tab.transAxes, fontsize=8, va='bottom', ha='left')
     fig.suptitle('What v2 reports for each run (synthetic Gaussian posteriors; 25 ms bins; 40 cells)', fontsize=12)
     out_path = OUT_DIR / out_name
     fig.savefig(out_path, dpi=130, facecolor='white')

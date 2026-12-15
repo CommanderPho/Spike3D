@@ -27,7 +27,7 @@ user had NOT yet approved implementing option A.
 | F5 | Partition | Staircase: 4-bin plateau, step, 4-bin plateau... | Accepted as one continuous run (58 cm) — the fragmented/jumpy pattern a replay classifier would reject. | yes (case 3) |
 | F6 | Partition | Up 40 cm then down 49 cm in 7 cm steps | Steps < same_thresh never split: one run, direction -1, travel 85 cm (path length of both legs). Direction and distance wrong. | yes (case 5b) |
 | F7 | Partition | Steps near threshold | Depends on 3.86 cm position-bin quantization: 10 cm step snaps to 11.6 cm and splits; 7 cm doesn't. | yes (5 vs 5b) |
-| F8 | Intrusion merge | One-bin flicker in the direction of travel | No direction change, so the flicker joins the left flank; the bridge jump check then measures from the flicker and fails. Case 6b drops the 155–185 continuation; case 6 emits a run containing a 90 cm jump. | yes (6, 6b) |
+| F8 | Intrusion merge | One-bin blip in the direction of travel | No direction change, so the blip joins the left flank; the bridge jump check then measures from the blip and fails. Case 6b drops the 155–185 continuation; case 6 emits a run containing a 90 cm jump. | yes (6, 6b) |
 | F9 | Intrusion merge | Two intrusions in one trajectory | Single pass, immediate neighbours only: one trajectory -> two runs of the same decoder; joint merge then starts a new group (phenotype changes). | yes (case 6) |
 | F10 | Intrusion labels | Short real piece at a run edge | `is_intrusion` = any pre-merge piece <=2 bins, bridged or not; excluded from travel/coverage. | code reading |
 | F11 | Jump enforcement | >60 cm jump in a non-longest subsequence | `new_simple_split_main_subsequence_on_max_jump_distance` splits only the main (longest) subsequence, but `_runs_for_decoder` emits every subsequence, so the jump survives. | yes (case 4: 95 cm jump, travel 127) |
@@ -56,7 +56,7 @@ Problems:
 5. Stationary trimming: speed < v_min for >= T ms (seconds and m/s, not bins).
 6. Run gates in paper terms: displacement >= 25 cm, duration >= 60 ms, linear-fit |R| >= 0.5; optional per-run circular-shuffle p.
 7. Joint grouping: pair runs with overlap >= x% of the longer run (paper definition), concurrency by time sweep; flag "redundant" concurrency when decoders share cells and MAP paths correlate.
-**B: dynamic-programming path fitting** — per PBE x decoder, piecewise-linear path maximizing summed log posterior with per-segment penalty and speed limit; segments = runs. Handles flickers, slow replays, jumps, drift in one objective.
+**B: dynamic-programming path fitting** — per PBE x decoder, piecewise-linear path maximizing summed log posterior with per-segment penalty and speed limit; segments = runs. Handles blips, slow replays, jumps, drift in one objective.
 **C: state-space classifier** (continuous / fragmented / stationary, Denovellis et al. 2021), ideally jointly over the 4 decoders as a discrete state (gives decoder competition for F1). Most work; needs per-bin likelihoods.
 
 Recommended path: A (steps 1–7), re-export GL, compare v1 vs v2 rates; calibrate concurrency with runs from cell-ID-shuffled decodes (the multi-template analysis's `chance_runs_df`).

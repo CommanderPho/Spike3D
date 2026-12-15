@@ -5,13 +5,13 @@ Run from the Spike3D folder:
 
 Writes ``fig6_v1_vs_v2_population_benchmark.png`` and ``fig6_v1_vs_v2_population_benchmark_summary.csv`` next to this script.
 
-The generator is ours, so the numbers measure how each algorithm handles these particular artefacts (flickers, PLI holes, dwells, sharp noise,
+The generator is ours, so the numbers measure how each algorithm handles these particular artefacts (blips, PLI holes, dwells, sharp noise,
 duplicated LR/RL decodes); they are not estimates of real-data performance. Both algorithms run with their default parameters.
 
 PBE types (probabilities): replay 0.45 (one planted trajectory), replay_dup 0.15 (the same path also on the same-track partner decoder),
 two_track 0.10 (two independent paths on different tracks; the second starts at most 2 bins before the first, so they overlap), stationary 0.15 (sharp posterior parked at one place),
 noise 0.15 (sharp posterior at a random place every bin). Planted trajectories: 5-14 bins, 8-25 cm per 25 ms bin, 3 cm MAP jitter,
-4-10 cm posterior width; each interior bin is a flicker with p=0.08 and a PLI hole (uniform column) with p=0.06. Bins outside planted
+4-10 cm posterior width; each interior bin is a blip with p=0.08 and a PLI hole (uniform column) with p=0.06. Bins outside planted
 paths are diffuse (25-60 cm wide; they fail the PLI gate), with an occasional sharp random bin (p=0.05).
 """
 import argparse
@@ -87,7 +87,7 @@ def generate_population(n_pbe: int, seed: int) -> Tuple[List[Dict[str, Any]], pd
                     cols[decoder][b] = _column(rng, None, None)  # PLI hole
                 elif with_artefacts and interior and (rng.random() < 0.08):
                     far = float(x[k]) + float(rng.choice([-1, 1])) * float(rng.uniform(40.0, 120.0))
-                    cols[decoder][b] = _column(rng, float(np.clip(far, X_LO, X_HI)), rng.uniform(4.0, 10.0))  # flicker
+                    cols[decoder][b] = _column(rng, float(np.clip(far, X_LO, X_HI)), rng.uniform(4.0, 10.0))  # blip
                 else:
                     cols[decoder][b] = _column(rng, float(x[k]) + rng.normal(0.0, 3.0), rng.uniform(4.0, 10.0))
             truth.append(dict(epoch_idx=ei, pbe_type=kind, decoder_name=decoder, start_bin=s, end_bin=e, direction=direction, role=role, n_bins=e - s + 1))
@@ -274,7 +274,7 @@ def benchmark_figure(n_pbe: int, seed: int) -> Tuple[Path, Path]:
     for a in fig.axes:
         a.tick_params(labelsize=7)
     fig.suptitle(f'v1 vs v2 on {n_pbe} synthetic PBEs with planted paths (seed {seed}; default parameters unless named)\n'
-        'Generator: flickers p=0.08 and PLI holes p=0.06 per interior path bin, dwells, sharp random noise, duplicated LR/RL decodes. Measures handling of these artefacts, not real-data accuracy.', fontsize=10.5)
+        'Generator: blips p=0.08 and PLI holes p=0.06 per interior path bin, dwells, sharp random noise, duplicated LR/RL decodes. Measures handling of these artefacts, not real-data accuracy.', fontsize=10.5)
     out_png = OUT_DIR / 'fig6_v1_vs_v2_population_benchmark.png'
     fig.savefig(out_png, dpi=130, facecolor='white')
     plt.close(fig)
