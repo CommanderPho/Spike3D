@@ -21,8 +21,9 @@ Subcommands (``python linked_figures.py <cmd> [--tree testing|deploy] [--figures
               (a figure already linked to those very files is left alone); on the testing tree, runs
               ``copy_dropbox_figures`` first (``--no-sync`` to skip)
     verify    read-only: every slot linked, visible and current; static figures' links present; published links intact
-    build     update every figure, verify all, copy the finished PDFs (+ PNG previews, build.json, index.html) to
-              ``<tree>/_final/<YYYY-MM-DD>/``; exits non-zero if any figure failed (a failed figure is never swapped);
+    build     update every figure, verify all, write the finished PDFs to ``<tree>/_final/<YYYY-MM-DD>/``
+              with linked panels embedded (+ PNG previews, build.json, index.html); the master stays linked;
+              exits non-zero if any figure failed (a failed figure is never swapped);
               on the testing tree, runs ``copy_dropbox_figures`` first (``--no-sync`` to skip)
 """
 
@@ -1231,6 +1232,29 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     return summary
 
 
+def embed_linked_copy(client: VectorCraftClient, src: Path, dst: Path) -> Dict[str, Any]:
+    """Write ``dst`` as ``src`` with every linked image and placed document embedded (Links → Embed Image).
+
+    ``src`` is not rewritten: ``file.saveCopy`` leaves the open document's path alone. A file with no links is copied as it is.
+    """
+    listed = _cmd_results(client.run(input=src, commands=[('links.list', {})]))[0] or {}
+    ids = [row['id'] for row in (listed.get('links') or []) if row.get('linked')]
+    if not ids:
+        shutil.copy2(src, dst)
+        return {'embedded': [], 'copied': True}
+    tmp = dst.with_name(f'.{dst.stem}.embedding.pdf')
+    try:
+        embedded_result = _cmd_results(client.run(input=src, commands=[('links.embed', {'ids': ids}), ('file.saveCopy', {'path': str(tmp)})]))[0] or {}
+        missing = list(embedded_result.get('missing') or [])
+        if missing:
+            raise RuntimeError(f"links.embed left {missing} linked (file missing or unreadable): '{src.as_posix()}'")
+        os.replace(tmp, dst)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    return {'embedded': list(embedded_result.get('embedded') or ids), 'copied': False}
+
+
 def _thumb(client: VectorCraftClient, pdf: Path, png: Path, ppi: int = 100) -> Optional[str]:
     try:
         client.run(input=pdf, exports=[png], ppi=ppi)
@@ -1275,7 +1299,10 @@ img{{width:320px;border:1px solid #ccc;background:#fff}} tr.bad th{{color:#b00}}
 
 def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSpec], *, date: Optional[str] = None, rebuild_pdfs: bool = False, settle_seconds: float = 0.0,
           out_date: Optional[str] = None) -> Dict[str, Any]:
-    """Update every non-static figure, verify all, and copy each finished master (+ preview) to ``<final_dir>/<date>/``."""
+    """Update every non-static figure, verify all, and write each finished master (+ preview) to ``<final_dir>/<date>/``.
+
+    The ``_final`` copy has its linked panels embedded so VectorCraft draws vectors; the master stays linked.
+    """
     out_dir = manifest.final_dir.joinpath(out_date or _date.today().isoformat())
     results: Dict[str, Dict[str, Any]] = {}
     for fig in figs:
@@ -1295,7 +1322,11 @@ def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSp
             continue
         fig = manifest.select([key])[0]
         dst = out_dir.joinpath(fig.published_name)
-        shutil.copy2(fig.master_file, dst)
+        try:
+            r['embed'] = embed_linked_copy(client, fig.master_file, dst)
+        except Exception as e:  # a proxy PDF is not a finished figure
+            r['ok'], r['error'] = False, f'{type(e).__name__}: {e}'
+            continue
         r['final'] = file_fingerprint(dst)
         r['preview'] = _thumb(client, dst, dst.with_suffix('.png'))
     ## END for key, r in results.items()...
