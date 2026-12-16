@@ -200,8 +200,15 @@ key = "figS8"
 master = "UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/figS8_EffectHeuristicFiltering_perTimeBin.pdf"
 published = "figS8_EffectHeuristicFiltering_perTimeBin.pdf"
 inputs = "UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/Inputs"
-# Produced by the notebook but deliberately not placed in this master (yet):
-ignore_files = ["ScatterOverTime_PBEs_perTimeBin_S8c"]
+# 2x2 on the artboard: S8a over S8b (left), S8c over the summary (right).
+# Legends are exported separately and are not objects in this master. mean_P_Short is the secondary summary.
+ignore_files = [
+  "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs_animal_legend",
+  "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs_series_legend",
+  "Figure S8_SummaryStats_mean_P_Short_PBEs_perTimeBin-PBEs",
+  "Figure S8_SummaryStats_mean_P_Short_PBEs_perTimeBin-PBEs_animal_legend",
+  "Figure S8_SummaryStats_mean_P_Short_PBEs_perTimeBin-PBEs_series_legend",
+]
 purge_hidden_containing = [".svg"]
 
   [[figure.slot]]
@@ -213,6 +220,11 @@ purge_hidden_containing = [".svg"]
   name = "S8b"
   file = "ScatterOverTime_PBEs_perTimeBin_S8b"
   legacy_name = "ScatterOverTime_PBEs_perTimeBin_S8b.svg"
+
+  [[figure.slot]]
+  name = "S8c"
+  file = "ScatterOverTime_PBEs_perTimeBin_S8c"
+  legacy_name = "ScatterOverTime_PBEs_perTimeBin_S8c.svg"
 
   [[figure.slot]]
   name = "S8_summary"

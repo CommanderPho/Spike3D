@@ -435,108 +435,151 @@ def file_fingerprint(path: Path) -> Dict[str, Any]:
     return {'path': path.as_posix(), 'size': st.st_size, 'modified': datetime.fromtimestamp(st.st_mtime).isoformat(timespec='seconds'), 'sha256': h.hexdigest()}
 
 
+_SVG_TEXT_PREP_VERSION = 1  ## bump when `_prepare_matplotlib_svg_text` changes, so already-built panel PDFs are rendered again
+
+
+def _prepare_matplotlib_svg_text(svg_text: str) -> str:
+    """One ``<text>`` per letter for per-glyph runs whose string contains ff/fi/fl (or the upper-case forms).
+
+    Matplotlib mathtext writes a separate ``x`` per glyph. ``{f\\hspace{...}}`` twice becomes the single string ``ff``.
+    VectorCraft ligates that string and draws one glyph at the first ``x``, so the second base sits on the first
+    (the extreme-occupancy titles on the summary panels). Splitting the run keeps each absolute position. Runs that
+    cannot ligate (``pre-``, the superscripts) are left as matplotlib wrote them. The source file is not changed.
+    """
+    text_re = re.compile(r'<text\b([^>]*)>(.*?)</text>', re.DOTALL)
+    tspan_re = re.compile(r'<tspan\b([^>]*)>([^<]*)</tspan>')
+    attr_re = re.compile(r"""([^\s=]+)\s*=\s*(['"])(.*?)\2""", re.DOTALL)
+    position_attrs = {'x', 'y', 'dx', 'dy', 'rotate'}
+    ligature_pairs = ('ff', 'fi', 'fl', 'FF', 'FI', 'FL')
+
+    def _subfn_tokens(value: str) -> List[str]:
+        return value.replace(',', ' ').split()
+
+    def _subfn_split_tspan(attr_str: str, body: str, open_attrs: str) -> Optional[str]:
+        attrs = [(m.group(1), m.group(2), m.group(3)) for m in attr_re.finditer(attr_str)]
+        by_name = {name: value for name, _quote, value in attrs}
+        chars = list(html.unescape(body))
+        xs = _subfn_tokens(by_name.get('x', ''))
+        if len(xs) < 2 or len(xs) != len(chars) or not any(pair in ''.join(chars) for pair in ligature_pairs):
+            return None
+        ys, dxs, dys, rots = (_subfn_tokens(by_name.get(key, '')) for key in ('y', 'dx', 'dy', 'rotate'))
+        pieces: List[str] = []
+        for i, ch in enumerate(chars):
+            rendered: List[str] = []
+            for name, quote, value in attrs:
+                if name == 'x':
+                    value = xs[i]
+                elif name == 'y':
+                    if not ys:
+                        continue
+                    value = ys[i] if i < len(ys) else ys[-1]
+                elif name == 'dx':
+                    if i >= len(dxs):
+                        continue
+                    value = dxs[i]
+                elif name == 'dy':
+                    if i >= len(dys):
+                        continue
+                    value = dys[i]
+                elif name == 'rotate':
+                    if not rots:
+                        continue
+                    value = rots[i] if i < len(rots) else rots[-1]
+                elif name in position_attrs:
+                    continue
+                rendered.append(f'{name}={quote}{value}{quote}')
+            ## END for name, quote, value in attrs...
+
+            attr_txt = (' ' + ' '.join(rendered)) if rendered else ''
+            pieces.append(f'<text{open_attrs}><tspan{attr_txt}>{html.escape(ch, quote=False)}</tspan></text>')
+        ## END for i, ch in enumerate(chars)...
+
+        return ''.join(pieces)
+
+    def _subfn_rewrite_text(match: 're.Match[str]') -> str:
+        open_attrs, inner = match.group(1), match.group(2)
+        out: List[str] = []
+        buf: List[str] = []
+        changed = False
+
+        def _subfn_flush() -> None:
+            content = ''.join(buf)
+            buf.clear()
+            if content.strip():
+                out.append(f'<text{open_attrs}>{content}</text>')
+
+        pos = 0
+        for m in tspan_re.finditer(inner):
+            buf.append(inner[pos:m.start()])
+            split = _subfn_split_tspan(m.group(1), m.group(2), open_attrs)
+            if split is None:
+                buf.append(m.group(0))
+            else:
+                changed = True
+                _subfn_flush()
+                out.append(split)
+            pos = m.end()
+        ## END for m in tspan_re.finditer(inner)...
+
+        buf.append(inner[pos:])
+        if not changed:
+            return match.group(0)
+        _subfn_flush()
+        return ''.join(out)
+
+    return text_re.sub(_subfn_rewrite_text, svg_text)
+
+
+def _matplotlib_svg_needs_text_prep(svg: Path) -> bool:
+    """Whether ``svg`` has a per-glyph run VectorCraft would ligate. False when the file is not UTF-8 text."""
+    try:
+        text = svg.read_text(encoding='utf-8')
+    except (OSError, UnicodeError):
+        return False
+    if '<tspan' not in text or not any(pair in text for pair in ('ff', 'fi', 'fl', 'FF', 'FI', 'FL')):
+        return False
+    return _prepare_matplotlib_svg_text(text) != text
+
+
+def _svg_text_prep_stamp(svg: Path) -> Path:
+    return svg.with_name(f'.{svg.stem}.svgprep')
+
+
+def _svg_text_prep_token(svg: Path) -> str:
+    st = svg.stat()
+    return f'{_SVG_TEXT_PREP_VERSION} {st.st_mtime_ns} {st.st_size}'
+
+
+def _svg_text_prep_current(svg: Path) -> bool:
+    """The panel PDF beside ``svg`` was rendered by this prep version of this exact SVG."""
+    stamp = _svg_text_prep_stamp(svg)
+    if not stamp.is_file():
+        return False
+    try:
+        recorded = stamp.read_text(encoding='utf-8').strip()
+    except OSError:
+        return False
+    return recorded == _svg_text_prep_token(svg)
+
+
+def _mark_svg_text_prep(svg: Path) -> None:
+    _svg_text_prep_stamp(svg).write_text(_svg_text_prep_token(svg) + '\n', encoding='utf-8')
+
+
 def convert_svg_to_pdf(client: VectorCraftClient, svg: Path, pdf: Path) -> bool:
     """Render ``svg`` to ``pdf`` with VectorCraft (the same rendering as placing the SVG used to give).
 
     When art spills past the SVG's page (e.g. a matplotlib legend outside the figure box) the page is first fitted to the
     art, so the linked PDF does not crop it. Returns whether the page was fitted.
 
-    Matplotlib mathtext writes per-glyph ``x`` lists. ``{f\\hspace{...}}`` twice becomes the single string ``ff`` with
-    two ``x`` values (the bases of the extreme-occupancy title). VectorCraft ligates ``ff`` and draws that one glyph at
-    the first ``x``, so the second base sits on the first. A temporary copy splits any such run into one ``<text>`` per
-    letter (still editable text). The source SVG is not changed, and runs that cannot ligate (``pre-``, superscripts)
-    are left as matplotlib wrote them.
+    A matplotlib summary SVG is handed to VectorCraft only after :func:`_prepare_matplotlib_svg_text`. That rewrite
+    is a temporary copy; the notebook SVG stays as exported.
     """
-    def _subfn_split_positioned_ligatures(svg_text: str) -> str:
-        """One ``<text>`` per letter for per-glyph runs whose string contains ff/fi/fl (or the upper-case forms)."""
-        text_re = re.compile(r'<text\b([^>]*)>(.*?)</text>', re.DOTALL)
-        tspan_re = re.compile(r'<tspan\b([^>]*)>([^<]*)</tspan>')
-        attr_re = re.compile(r"""([^\s=]+)\s*=\s*(['"])(.*?)\2""", re.DOTALL)
-        position_attrs = {'x', 'y', 'dx', 'dy', 'rotate'}
-        ligature_pairs = ('ff', 'fi', 'fl', 'FF', 'FI', 'FL')
-
-        def _subfn_tokens(value: str) -> List[str]:
-            return value.replace(',', ' ').split()
-
-        def _subfn_split_tspan(attr_str: str, body: str, open_attrs: str) -> Optional[str]:
-            attrs = [(m.group(1), m.group(2), m.group(3)) for m in attr_re.finditer(attr_str)]
-            by_name = {name: value for name, _quote, value in attrs}
-            chars = list(html.unescape(body))
-            xs = _subfn_tokens(by_name.get('x', ''))
-            if len(xs) < 2 or len(xs) != len(chars) or not any(pair in ''.join(chars) for pair in ligature_pairs):
-                return None
-            ys, dxs, dys, rots = (_subfn_tokens(by_name.get(key, '')) for key in ('y', 'dx', 'dy', 'rotate'))
-            pieces: List[str] = []
-            for i, ch in enumerate(chars):
-                rendered: List[str] = []
-                for name, quote, value in attrs:
-                    if name == 'x':
-                        value = xs[i]
-                    elif name == 'y':
-                        if not ys:
-                            continue
-                        value = ys[i] if i < len(ys) else ys[-1]
-                    elif name == 'dx':
-                        if i >= len(dxs):
-                            continue
-                        value = dxs[i]
-                    elif name == 'dy':
-                        if i >= len(dys):
-                            continue
-                        value = dys[i]
-                    elif name == 'rotate':
-                        if not rots:
-                            continue
-                        value = rots[i] if i < len(rots) else rots[-1]
-                    elif name in position_attrs:
-                        continue
-                    rendered.append(f'{name}={quote}{value}{quote}')
-                ## END for name, quote, value in attrs...
-
-                attr_txt = (' ' + ' '.join(rendered)) if rendered else ''
-                pieces.append(f'<text{open_attrs}><tspan{attr_txt}>{html.escape(ch, quote=False)}</tspan></text>')
-            ## END for i, ch in enumerate(chars)...
-
-            return ''.join(pieces)
-
-        def _subfn_rewrite_text(match: 're.Match[str]') -> str:
-            open_attrs, inner = match.group(1), match.group(2)
-            out: List[str] = []
-            buf: List[str] = []
-            changed = False
-
-            def _subfn_flush() -> None:
-                content = ''.join(buf)
-                buf.clear()
-                if content.strip():
-                    out.append(f'<text{open_attrs}>{content}</text>')
-
-            pos = 0
-            for m in tspan_re.finditer(inner):
-                buf.append(inner[pos:m.start()])
-                split = _subfn_split_tspan(m.group(1), m.group(2), open_attrs)
-                if split is None:
-                    buf.append(m.group(0))
-                else:
-                    changed = True
-                    _subfn_flush()
-                    out.append(split)
-                pos = m.end()
-            ## END for m in tspan_re.finditer(inner)...
-
-            buf.append(inner[pos:])
-            if not changed:
-                return match.group(0)
-            _subfn_flush()
-            return ''.join(out)
-
-        return text_re.sub(_subfn_rewrite_text, svg_text)
-
     try:
         original = svg.read_text(encoding='utf-8')
     except UnicodeError:
         original = None
-    fixed = original if original is None else _subfn_split_positioned_ligatures(original)
+    fixed = original if original is None else _prepare_matplotlib_svg_text(original)
 
     def _subfn_render(source: Path) -> bool:
         _page_w, _page_h, art = _page_and_art(_inspect_top(client, source))
@@ -555,11 +598,18 @@ def convert_svg_to_pdf(client: VectorCraftClient, svg: Path, pdf: Path) -> bool:
 def ensure_panel_pdf(client: VectorCraftClient, folder: Path, stem: str, *, dry_run: bool = False, rebuild: bool = False) -> Tuple[Path, str]:
     """Return ``(<folder>/<stem>.pdf, action)``, building the PDF from ``<stem>.svg`` when it is missing, older, or ``rebuild``.
 
-    ``action`` is ``'existing'``, ``'converted'``, ``'converted (page fitted to art)'`` or (``dry_run``) ``'would-convert'``.
+    ``action`` is ``'existing'``, ``'converted'``, ``'converted (page fitted to art)'``,
+    ``'converted (mathtext ligatures split)'`` (with ``page fitted to art`` when both apply), or (``dry_run``) ``'would-convert'``.
     A PDF with no SVG beside it (written by the notebook itself) is always used as is.
+
+    A matplotlib SVG whose per-glyph text VectorCraft would ligate is rendered again even when the PDF is newer than the
+    SVG, until a stamp records that this prep version already rendered this SVG. The stamp is a pipeline dotfile
+    (``.<stem>.svgprep``); the notebook SVG is not edited.
     """
     pdf, svg = folder.joinpath(f'{stem}.pdf'), folder.joinpath(f'{stem}.svg')
-    if pdf.is_file() and ((not svg.is_file()) or ((not rebuild) and pdf.stat().st_mtime >= svg.stat().st_mtime)):
+    needs_prep = svg.is_file() and _matplotlib_svg_needs_text_prep(svg)
+    prep_stale = needs_prep and not _svg_text_prep_current(svg)
+    if pdf.is_file() and ((not svg.is_file()) or ((not rebuild) and (not prep_stale) and pdf.stat().st_mtime >= svg.stat().st_mtime)):
         return pdf, 'existing'
     assert svg.is_file(), f"neither '{pdf.as_posix()}' nor '{svg.as_posix()}' exists"
     if dry_run:
@@ -567,6 +617,12 @@ def ensure_panel_pdf(client: VectorCraftClient, folder: Path, stem: str, *, dry_
     tmp = svg.parent.joinpath(f'.{svg.stem}.converting.pdf')
     fitted = convert_svg_to_pdf(client, svg, tmp)
     os.replace(tmp, pdf)
+    if needs_prep:
+        _mark_svg_text_prep(svg)
+    if needs_prep and fitted:
+        return pdf, 'converted (page fitted to art, mathtext ligatures split)'
+    if needs_prep:
+        return pdf, 'converted (mathtext ligatures split)'
     return pdf, ('converted (page fitted to art)' if fitted else 'converted')
 
 

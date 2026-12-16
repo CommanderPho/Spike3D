@@ -22,7 +22,7 @@ This replaces **step 2** of the paper-figure workflow: the `VectorCraft_Scriptin
 
   Only then is the master backed up to `_BAK/` and swapped in. If any check fails, nothing is swapped.
 - **Symlinked masters.** For the S figures, `Figures/figS*.pdf` are symlinks into `UneditedSources/`. The swap writes the real file, so the symlink stays.
-- **SVG-only panels.** Each one is rendered once to a PDF beside its SVG, by VectorCraft itself. This is the same rendering as placing the SVG. When art spills past the SVG page (e.g. a matplotlib legend), the page is fitted to the art so nothing is clipped.
+- **SVG-only panels.** Each one is rendered to a PDF beside its SVG, by VectorCraft itself. This is the same rendering as placing the SVG. When art spills past the SVG page (e.g. a matplotlib legend), the page is fitted to the art so nothing is clipped. Matplotlib mathtext that VectorCraft would ligate (the `ff` bases on the extreme-occupancy summary titles) is split into one letter per text run on a temporary copy before that render; the notebook SVG is not edited. A panel PDF built before that prep is rendered again on the next `build`/`update`.
 - **Warnings that need a look:**
   - a dated folder whose files were written on a different day than its name (the notebook's date is typed by hand);
   - a newer folder that was skipped, and why;

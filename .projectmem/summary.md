@@ -1,6 +1,6 @@
 # projectmem - Spike3D
 
-_Last updated: 2026-12-12_
+_Last updated: 2026-12-15_
 
 ## Project purpose
 Primary 3D Analysis Package
@@ -23,9 +23,10 @@ Primary 3D Analysis Package
 - Panel A of plot_heuristic_v2_subsequence_schematic gets a third column: unimodal but track-wide diffuse posterior failure (beside peaked kept and flat/no-position). Prefer a real epoch-bundle bin when one exists. [PhoDiba2023Paper.py:plot_heuristic_v2_subsequence_schematic]
 - Panel A of plot_heuristic_v2_subsequence_schematic is a single long_RL posterior heatmap (gray_r) with MAP overlay; PLI-fail bins get red axvspan + red MAP markers and a no-position callout; passing bins keep decoder-colored MAP + position-kept callout. No separate 1D curve columns. [PhoDiba2023Paper.py:plot_heuristic_v2_subsequence_schematic]
 - Heuristic-v2 schematic panels A–D follow one decoder (long_RL on epoch 86). B is that decoder's position-like bins with the bin-17 intrusion bridged; D is the trv reject plus both kept sweeps. E stays multi-decoder but is the joint that contains the followed long_RL sweep (joint 0).
+- Summary-bar overlay series legend (F4c/S8 extras) placed underneath the axes instead of to the right [PhoDiba2023Paper.plot_fig2_style_summary_four_bar]
+- Figure 4 F4c / S8 PBE-only overlay predicates do not add colored overlay or title suffix on Laps panels (export id kept); PBEs still get Heuristic-subsequence title [FigureS8.main_all_figs / PBE_ONLY_OVERLAY_FILTER_PREDICATES]
 
 ## Notes
-- gg
 - got subsequence FigS8 working
 - S8
 - b
@@ -35,28 +36,29 @@ Primary 3D Analysis Package
 - In plot_heuristic_v2_subsequence_schematic panel A, the low/no-position score annotation uses red (#C62828); the kept/peak score stays foreground gray. [PhoDiba2023Paper.py:plot_heuristic_v2_subsequence_schematic]
 - Panel A third column uses real short_LR bin 1 from epoch86 bundle: unimodal-but-diffuse PLI failure (score~0.40, label 'too diffuse', red MAP marker). Layout is 3 columns. [PhoDiba2023Paper.py:plot_heuristic_v2_subsequence_schematic]
 - High-confidence PPC dead-code catalog at Spike3D/scripts/catalogs/ppc_dead_code_catalog.json (9 safe_delete + 2 review_pickle_compat). Seeded from UNUSED/_OLD filenames and @function_attributes tags; zero-ref check across PPC+Spike3D. No deletions yet.
+- plot_fig2_style_summary_four_bar series_legend: fig.legend upper-center under axes (separate panels) / ax.legend bbox (0.5,-0.18) combined; subplots_adjust bottom=0.28 not right=0.70 [PhoDiba2023Paper.plot_fig2_style_summary_four_bar]
 
 ## Key files
 - `EXTERNAL/PhoDibaPaper2024Book/PhoDibaPaper2024_FULL_ARCHIVE_2026-08-31.ipynb`
 - `EXTERNAL/LinkedFiguresPilot/linked_figures.py`
 - `EXTERNAL/LinkedFiguresPilot/figure_manifest.toml`
+- `EXTERNAL/LinkedFiguresPilot/sync_figures.py`
 - `EXTERNAL/LinkedFiguresPilot/README.md`
 - `EXTERNAL/LinkedFiguresPilot/tests/test_linked_figures.py`
-- `EXTERNAL/LinkedFiguresPilot/sync_figures.py`
-- `pyproject.toml`
 - `uv.lock`
+- `pyproject.toml`
 - `pyPhoPlaceCellAnalysis/src/pyphoplacecellanalysis/Analysis/Decoder/heuristic_replay_scoring.py`
 - `2026-09-14_GreatlakesBatchRunInstructions.md`
 - `.cursor/plans/post-complete_globus_transfer_58336619.plan.md`
 - `.cursor/plans/epoch_browser_find_nearest_time_3b9712f5.plan.md`
-- `EXTERNAL/VSCode_Workspaces/.gitignore`
 - `EXTERNAL/LinkedFiguresPilot/tests/conftest.py`
+- `EXTERNAL/VSCode_Workspaces/.gitignore`
 - `EXTERNAL/LinkedFiguresPilot/.gitignore`
 - `EXTERNAL/VectorCraft_Scripting/README.md`
 - `EXTERNAL/VectorCraft_Scripting/src/vectorcraft_scripting/scripts/__init__.py`
-- `EXTERNAL/LinkedFiguresPilot/tests/test_sync_figures.py`
 - `.claude/settings.local.json`
-- `scripts/copy_gen_scripts_logs.py`
+- `EXTERNAL/LinkedFiguresPilot/tests/test_sync_figures.py`
+- `scripts/copy_collected_outputs.py`
 
 ## Open questions
 - None logged yet.
