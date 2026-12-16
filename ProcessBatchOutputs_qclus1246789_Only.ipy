@@ -127,7 +127,7 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --compute
 # aliases: --only save_custom_session_files_completion_function / export_decoded_posteriors_h5_completion_function
 # ensures DirectionalLaps / DirectionalMergedDecoders / DirectionalDecodersEpochsEvaluations (compute-if-missing) then writes collected_outputs `(decoded_posteriors).h5` only (no pipeline/global pickle rewrite)
 
-ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --shuffles 512
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-15 --shuffles 512
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --shuffles 512 --phases 23
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --phases 012 ## clean run
 
@@ -157,7 +157,7 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --compute
 
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --computer GL --tbin 0.025 --only figures_export_laps_correct_decoder_side_by_side
 
-ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-24 --computer GL --tbin 0.075 --only figures_export_laps_correct_decoder_side_by_side
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-15 --computer GL --tbin 0.075 --only figures_export_laps_correct_decoder_side_by_side
 
 # aliases: --only figures_export_laps_correct_decoder_side_by_side_completion_function
 # ensures DirectionalLaps / DirectionalMergedDecoders / DirectionalDecodersEpochsEvaluations (compute-if-missing, no force-recompute) then exports 4-decoder GT-boxed lap PNG only

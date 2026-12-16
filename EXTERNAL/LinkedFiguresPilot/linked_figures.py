@@ -440,11 +440,116 @@ def convert_svg_to_pdf(client: VectorCraftClient, svg: Path, pdf: Path) -> bool:
 
     When art spills past the SVG's page (e.g. a matplotlib legend outside the figure box) the page is first fitted to the
     art, so the linked PDF does not crop it. Returns whether the page was fitted.
+
+    Matplotlib mathtext writes per-glyph ``x`` lists. ``{f\\hspace{...}}`` twice becomes the single string ``ff`` with
+    two ``x`` values (the bases of the extreme-occupancy title). VectorCraft ligates ``ff`` and draws that one glyph at
+    the first ``x``, so the second base sits on the first. A temporary copy splits any such run into one ``<text>`` per
+    letter (still editable text). The source SVG is not changed, and runs that cannot ligate (``pre-``, superscripts)
+    are left as matplotlib wrote them.
     """
-    page_w, page_h, art = _page_and_art(_inspect_top(client, svg))
-    spills = (art[0] < -BOUNDS_TOLERANCE_PT) or (art[1] < -BOUNDS_TOLERANCE_PT) or (art[0] + art[2] > page_w + BOUNDS_TOLERANCE_PT) or (art[1] + art[3] > page_h + BOUNDS_TOLERANCE_PT)
-    client.run(input=svg, commands=[('artboard.fitToArt', {'index': 0})] if spills else [], exports=[pdf])
-    return spills
+    def _subfn_split_positioned_ligatures(svg_text: str) -> str:
+        """One ``<text>`` per letter for per-glyph runs whose string contains ff/fi/fl (or the upper-case forms)."""
+        text_re = re.compile(r'<text\b([^>]*)>(.*?)</text>', re.DOTALL)
+        tspan_re = re.compile(r'<tspan\b([^>]*)>([^<]*)</tspan>')
+        attr_re = re.compile(r"""([^\s=]+)\s*=\s*(['"])(.*?)\2""", re.DOTALL)
+        position_attrs = {'x', 'y', 'dx', 'dy', 'rotate'}
+        ligature_pairs = ('ff', 'fi', 'fl', 'FF', 'FI', 'FL')
+
+        def _subfn_tokens(value: str) -> List[str]:
+            return value.replace(',', ' ').split()
+
+        def _subfn_split_tspan(attr_str: str, body: str, open_attrs: str) -> Optional[str]:
+            attrs = [(m.group(1), m.group(2), m.group(3)) for m in attr_re.finditer(attr_str)]
+            by_name = {name: value for name, _quote, value in attrs}
+            chars = list(html.unescape(body))
+            xs = _subfn_tokens(by_name.get('x', ''))
+            if len(xs) < 2 or len(xs) != len(chars) or not any(pair in ''.join(chars) for pair in ligature_pairs):
+                return None
+            ys, dxs, dys, rots = (_subfn_tokens(by_name.get(key, '')) for key in ('y', 'dx', 'dy', 'rotate'))
+            pieces: List[str] = []
+            for i, ch in enumerate(chars):
+                rendered: List[str] = []
+                for name, quote, value in attrs:
+                    if name == 'x':
+                        value = xs[i]
+                    elif name == 'y':
+                        if not ys:
+                            continue
+                        value = ys[i] if i < len(ys) else ys[-1]
+                    elif name == 'dx':
+                        if i >= len(dxs):
+                            continue
+                        value = dxs[i]
+                    elif name == 'dy':
+                        if i >= len(dys):
+                            continue
+                        value = dys[i]
+                    elif name == 'rotate':
+                        if not rots:
+                            continue
+                        value = rots[i] if i < len(rots) else rots[-1]
+                    elif name in position_attrs:
+                        continue
+                    rendered.append(f'{name}={quote}{value}{quote}')
+                ## END for name, quote, value in attrs...
+
+                attr_txt = (' ' + ' '.join(rendered)) if rendered else ''
+                pieces.append(f'<text{open_attrs}><tspan{attr_txt}>{html.escape(ch, quote=False)}</tspan></text>')
+            ## END for i, ch in enumerate(chars)...
+
+            return ''.join(pieces)
+
+        def _subfn_rewrite_text(match: 're.Match[str]') -> str:
+            open_attrs, inner = match.group(1), match.group(2)
+            out: List[str] = []
+            buf: List[str] = []
+            changed = False
+
+            def _subfn_flush() -> None:
+                content = ''.join(buf)
+                buf.clear()
+                if content.strip():
+                    out.append(f'<text{open_attrs}>{content}</text>')
+
+            pos = 0
+            for m in tspan_re.finditer(inner):
+                buf.append(inner[pos:m.start()])
+                split = _subfn_split_tspan(m.group(1), m.group(2), open_attrs)
+                if split is None:
+                    buf.append(m.group(0))
+                else:
+                    changed = True
+                    _subfn_flush()
+                    out.append(split)
+                pos = m.end()
+            ## END for m in tspan_re.finditer(inner)...
+
+            buf.append(inner[pos:])
+            if not changed:
+                return match.group(0)
+            _subfn_flush()
+            return ''.join(out)
+
+        return text_re.sub(_subfn_rewrite_text, svg_text)
+
+    try:
+        original = svg.read_text(encoding='utf-8')
+    except UnicodeError:
+        original = None
+    fixed = original if original is None else _subfn_split_positioned_ligatures(original)
+
+    def _subfn_render(source: Path) -> bool:
+        _page_w, _page_h, art = _page_and_art(_inspect_top(client, source))
+        spills = (art[0] < -BOUNDS_TOLERANCE_PT) or (art[1] < -BOUNDS_TOLERANCE_PT) or (art[0] + art[2] > _page_w + BOUNDS_TOLERANCE_PT) or (art[1] + art[3] > _page_h + BOUNDS_TOLERANCE_PT)
+        client.run(input=source, commands=[('artboard.fitToArt', {'index': 0})] if spills else [], exports=[pdf])
+        return spills
+
+    if fixed is None or fixed == original:
+        return _subfn_render(svg)
+    with tempfile.TemporaryDirectory(prefix='linked_figures_svg_') as scratch:
+        source = Path(scratch).joinpath(svg.name)
+        source.write_bytes(fixed.encode('utf-8'))
+        return _subfn_render(source)
 
 
 def ensure_panel_pdf(client: VectorCraftClient, folder: Path, stem: str, *, dry_run: bool = False, rebuild: bool = False) -> Tuple[Path, str]:
