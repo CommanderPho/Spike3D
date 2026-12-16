@@ -7,7 +7,7 @@ todos:
     status: completed
   - id: rebuild-figs8
     content: Rebuild figS8 so figures/_final/2026-12-16 has the embedded PDF
-    status: in_progress
+    status: completed
 isProject: false
 ---
 

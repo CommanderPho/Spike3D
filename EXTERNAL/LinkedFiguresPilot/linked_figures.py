@@ -22,7 +22,8 @@ Subcommands (``python linked_figures.py <cmd> [--tree testing|deploy] [--figures
               ``copy_dropbox_figures`` first (``--no-sync`` to skip)
     verify    read-only: every slot linked, visible and current; static figures' links present; published links intact
     build     update every figure, verify all, write the finished PDFs to ``<tree>/_final/<YYYY-MM-DD>/``
-              with linked panels embedded (+ PNG previews, build.json, index.html); the master stays linked;
+              with linked panels embedded (build.json, index.html); PNG previews only with ``--previews``;
+              the master stays linked;
               exits non-zero if any figure failed (a failed figure is never swapped);
               on the testing tree, runs ``copy_dropbox_figures`` first (``--no-sync`` to skip)
 """
@@ -1255,7 +1256,7 @@ def embed_linked_copy(client: VectorCraftClient, src: Path, dst: Path) -> Dict[s
     return {'embedded': list(embedded_result.get('embedded') or ids), 'copied': False}
 
 
-def _thumb(client: VectorCraftClient, pdf: Path, png: Path, ppi: int = 100) -> Optional[str]:
+def _thumb(client: VectorCraftClient, pdf: Path, png: Path, ppi: int = 330) -> Optional[str]:
     try:
         client.run(input=pdf, exports=[png], ppi=ppi)
         return png.name
@@ -1298,10 +1299,11 @@ img{{width:320px;border:1px solid #ccc;background:#fff}} tr.bad th{{color:#b00}}
 
 
 def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSpec], *, date: Optional[str] = None, rebuild_pdfs: bool = False, settle_seconds: float = 0.0,
-          out_date: Optional[str] = None) -> Dict[str, Any]:
-    """Update every non-static figure, verify all, and write each finished master (+ preview) to ``<final_dir>/<date>/``.
+          out_date: Optional[str] = None, previews: bool = False) -> Dict[str, Any]:
+    """Update every non-static figure, verify all, and write each finished master to ``<final_dir>/<date>/``.
 
     The ``_final`` copy has its linked panels embedded so VectorCraft draws vectors; the master stays linked.
+    A PNG beside each PDF is written only when ``previews`` is true.
     """
     out_dir = manifest.final_dir.joinpath(out_date or _date.today().isoformat())
     results: Dict[str, Dict[str, Any]] = {}
@@ -1328,7 +1330,8 @@ def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSp
             r['ok'], r['error'] = False, f'{type(e).__name__}: {e}'
             continue
         r['final'] = file_fingerprint(dst)
-        r['preview'] = _thumb(client, dst, dst.with_suffix('.png'))
+        if previews:
+            r['preview'] = _thumb(client, dst, dst.with_suffix('.png'))
     ## END for key, r in results.items()...
     summary = {'time': datetime.now().isoformat(timespec='seconds'), 'tree': manifest.tree, 'out_dir': out_dir.as_posix(), 'ok': all(r['ok'] for r in results.values()),
                'failed': [k for k, r in results.items() if not r['ok']], 'figures': results}
@@ -1379,6 +1382,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument('--rebuild-pdfs', action='store_true', help='rebuild every panel PDF from its SVG even when the PDF is newer')
     parser.add_argument('--force', action='store_true', help='write even though VectorCraft is running (do not save any master it has open)')
     parser.add_argument('--no-sync', action='store_true', help='skip refreshing the testing tree from Dropbox before update/build (default is to sync)')
+    parser.add_argument('--previews', action='store_true', help='build: also write a 330 ppi PNG beside each finished PDF (default: off)')
     args = parser.parse_args(argv)
 
     manifest = load_manifest(args.manifest, tree=args.tree)
@@ -1415,7 +1419,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.dry_run:
             sys.stderr.write('build has no --dry-run; use `update --dry-run` and `verify`\n')
             return 2
-        summary = build(client, manifest, figs, date=args.date, rebuild_pdfs=args.rebuild_pdfs, settle_seconds=settle)
+        summary = build(client, manifest, figs, date=args.date, rebuild_pdfs=args.rebuild_pdfs, settle_seconds=settle, previews=args.previews)
         brief = {}
         for k, r in summary['figures'].items():
             result = (r.get('update') or {}).get('result') or ('static' if r['static'] else ('on hold' if r['hold'] else None))

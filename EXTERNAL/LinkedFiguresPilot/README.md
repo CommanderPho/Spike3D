@@ -71,7 +71,7 @@ $py = "..\VectorCraft_Scripting\.venv\Scripts\python.exe"
 ```
 
 **`build`** writes these to `<tree>/_final/<YYYY-MM-DD>/`:
-- each finished master under its published name, plus a PNG preview;
+- each finished master under its published name; `--previews` also writes a 330 ppi PNG beside it;
 - `build.json`: every relinked panel's size and sha256, so the next build can say what changed;
 - `index.html`: one row per figure, with links to the before/after reports.
 
@@ -84,6 +84,7 @@ Options:
 - `--settle-minutes N`: default 5; `0` turns the settle check off.
 - `--dry-run`: for `migrate` and `update`.
 - `--rebuild-pdfs`: re-render panel PDFs from their SVGs.
+- `--previews`: also write a 330 ppi PNG beside each finished PDF. Off unless you pass it.
 - `--force`: write while VectorCraft is running. Without it, `update`, `build` and `migrate --apply` refuse to run, because a save in the app would overwrite the update.
 
 `copy_dropbox_figures.py` options:
