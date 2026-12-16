@@ -167,7 +167,7 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-27 --compute
 # aliases: --only figures_export_continuous_4decoder_rasters_and_context_completion_function
 
 ## Concatenated full-session PBE 4-decoder + rasters + pseudo2D raw/marginals (step 2 of the V2 GL recompute above; fixed px/bin, shuffle-sig green borders; heuristic subsequence pink strips on by default):
-ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-04 --computer GL --tbin 0.025 --only figures_export_pbe_4decoder_pseudo2D_concat
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-16 --computer GL --tbin 0.025 --only figures_export_pbe_4decoder_pseudo2D_concat
 # aliases: --only figures_export_pbe_4decoder_pseudo2D_concat_completion_function
 # writes `(spatial_subsequences_df)` + `(spatial_subsequences_v2_df)` + `(posterior_flow_trajectories_df)` CSVs, primary V2 PNGs with `_V1_*` sidecars and comparison, and context-switch gated with v2. Recipe sets export_decoded_posteriors_h5=False (shared default is True).
 
