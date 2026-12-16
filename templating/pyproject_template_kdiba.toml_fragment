@@ -9,6 +9,6 @@ vedo = { git = "https://github.com/CommanderPho/vedo.git", rev = "release/pho-wo
 pybursts = { git = "https://github.com/CommanderPho/pybursts.git", rev = "master" }
 flexitext = { git = "https://github.com/CommanderPho/flexitext.git", rev = "main" }
 # maxlikespy = { git = "https://github.com/CommanderPho/maxlikespy" }
-# pyqtinspect = "^0.3.6"
+# pyqtinspect: omit from [tool.uv.sources] — version pin lives in dependencies (PyPI)
 # silx = {git = "https://github.com/CommanderPho/silx.git", rev = "develop"}
 
