@@ -73,7 +73,27 @@ master = "Artboard 4.pdf"
 inputs = "UneditedSources/Figure 4 - P_Short Scatter over Time/Inputs"
 # Legacy separate F4c exports (old notebook used panel_id 'F4c'). Current notebook paints heuristic-subseq on the main
 # ScatterOverTime_* stems when overlay_filter_panels uses (None, 'is_in_passing_heuristic_subsequence').
-ignore_files = ["ScatterOverTime_Laps_perTimeBin_F4c", "ScatterOverTime_PBEs_perTimeBin_F4c"]
+# Summary slots use the primary unprefixed stems. Secondary mean/extreme and standalone legends are written beside them and are not placed.
+ignore_files = [
+  "ScatterOverTime_Laps_perTimeBin_F4c",
+  "ScatterOverTime_PBEs_perTimeBin_F4c",
+  "Figure 4_SummaryStats_Laps_perTimeBin_animal_legend",
+  "Figure 4_SummaryStats_PBEs_perTimeBin_animal_legend",
+  "Figure 4_SummaryStats_PBEs_perTimeBin_series_legend",
+  "Figure 4_SummaryStats_track_identity_Laps_perTimeBin_animal_legend",
+  "Figure 4_SummaryStats_track_identity_PBEs_perTimeBin_animal_legend",
+  "Figure 4_SummaryStats_track_identity_PBEs_perTimeBin_series_legend",
+  "Figure 4_SummaryStats_mean_P_Short_Laps_perTimeBin",
+  "Figure 4_SummaryStats_mean_P_Short_Laps_perTimeBin_animal_legend",
+  "Figure 4_SummaryStats_mean_P_Short_PBEs_perTimeBin",
+  "Figure 4_SummaryStats_mean_P_Short_PBEs_perTimeBin_animal_legend",
+  "Figure 4_SummaryStats_mean_P_Short_PBEs_perTimeBin_series_legend",
+  "Figure 4_SummaryStats_extreme_Laps_perTimeBin",
+  "Figure 4_SummaryStats_extreme_Laps_perTimeBin_animal_legend",
+  "Figure 4_SummaryStats_extreme_PBEs_perTimeBin",
+  "Figure 4_SummaryStats_extreme_PBEs_perTimeBin_animal_legend",
+  "Figure 4_SummaryStats_extreme_PBEs_perTimeBin_series_legend",
+]
 # ".vectorcraft": two hidden Placed Documents (kdiba_4_figure4_summary_four_bar-{Laps,PBEs}) whose files are gone.
 purge_hidden_containing = [".svg", ".vectorcraft"]
 
@@ -200,15 +220,21 @@ key = "figS8"
 master = "UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/figS8_EffectHeuristicFiltering_perTimeBin.pdf"
 published = "figS8_EffectHeuristicFiltering_perTimeBin.pdf"
 inputs = "UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/Inputs"
-# One artboard, top to bottom: a (S8a), b (S8b), c (summary).
-# Legends are exported separately; mean_P_Short is the secondary summary.
+# One artboard, top to bottom: a (S8a), b (S8b), c (track-identity summary).
+# Legends are exported separately; mean_P_Short and extreme occupancy are secondary summaries.
 ignore_files = [
   "ScatterOverTime_PBEs_perTimeBin_S8c",
+  "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs",
   "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs_animal_legend",
   "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs_series_legend",
+  "Figure S8_SummaryStats_track_identity_all_perTimeBin_animal_legend",
+  "Figure S8_SummaryStats_track_identity_all_perTimeBin_series_legend",
   "Figure S8_SummaryStats_mean_P_Short_PBEs_perTimeBin-PBEs",
   "Figure S8_SummaryStats_mean_P_Short_PBEs_perTimeBin-PBEs_animal_legend",
   "Figure S8_SummaryStats_mean_P_Short_PBEs_perTimeBin-PBEs_series_legend",
+  "Figure S8_SummaryStats_extreme_PBEs_perTimeBin-PBEs",
+  "Figure S8_SummaryStats_extreme_PBEs_perTimeBin-PBEs_animal_legend",
+  "Figure S8_SummaryStats_extreme_PBEs_perTimeBin-PBEs_series_legend",
 ]
 purge_hidden_containing = [".svg"]
 
@@ -224,7 +250,7 @@ purge_hidden_containing = [".svg"]
 
   [[figure.slot]]
   name = "c"
-  file = "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs"
+  file = "Figure S8_SummaryStats_track_identity_all_perTimeBin"
   legacy_name = "Figure S8_SummaryStats_PBEs_perTimeBin-PBEs.svg"
 
 # 4-panel, two artboards (S8a over S8b on the left, S8c over the summary on the right):

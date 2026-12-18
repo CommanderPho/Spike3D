@@ -2,7 +2,7 @@
 
 This replaces **step 2** of the paper-figure workflow: the `VectorCraft_Scripting.ipynb` cells that swapped updated panels into the master figures. Those cells needed hardcoded `figs_layer_geometry` rects, a hand-typed input date, and a live VectorCraft window.
 
-**Step 1 does not change.** `PhoDibaPaper2024_FULL_ARCHIVE_*.ipynb` still writes panel SVGs into `Figures/UneditedSources/<Figure>/Inputs/<YYYY-MM-DD>/`. Nothing here edits the notebook or the libraries that make the figures. Their output folders are only read, apart from the panel PDFs described under [How it works](#how-it-works).
+**Step 1 does not change.** `PhoDibaPaper2024_FULL_ARCHIVE_*.ipynb` still writes panel SVGs into `Figures/UneditedSources/<Figure>/Inputs/<YYYY-MM-DD>/`. After that export, the same notebook calls `build_from_notebook` so only those figures are composed. Their Dropbox output folders are only read, apart from the panel PDFs described under [How it works](#how-it-works). The masters that get rewritten are the copies in `./figures`.
 
 ## How it works
 
@@ -85,7 +85,18 @@ Options:
 - `--dry-run`: for `migrate` and `update`.
 - `--rebuild-pdfs`: re-render panel PDFs from their SVGs.
 - `--previews`: also write a 330 ppi PNG beside each finished PDF. Off unless you pass it.
+- `--out-dir PATH`: `build` writes the embedded finals, `build.json`, and `index.html` here instead of `<tree>/_final/<today>`.
 - `--force`: write while VectorCraft is running. Without it, `update`, `build` and `migrate --apply` refuse to run, because a save in the app would overwrite the update.
+
+From the notebook, after the panel export:
+
+```python
+from linked_figures import build_from_notebook
+linked_figures_build = build_from_notebook(enabled_figure_names, date=active_figure_export_folder_date)
+# linked_figures_build = build_from_notebook(..., out_dir=Path(r'E:/somewhere/finals'))
+```
+
+`build_from_notebook` syncs Dropbox inputs into `./figures`, relinks the testing-tree masters for the mapped names (`Figure 4`→`fig4`, `Figure S3`→`figS3`, `Figure S4`→`figS4`, `Figure S8`→`figS8`), and writes finals to `figures/_final/<date>/` unless `out_dir` is set. `Figure S9` has no manifest entry and is skipped. Held figures are exported as they stand.
 
 `copy_dropbox_figures.py` options:
 - `--dates N|all`: how many dated folders to copy per figure.

@@ -6,10 +6,10 @@ named ``slot:<name>``, linked to ``<inputs>/<YYYY-MM-DD>/<file>.pdf``. Updating 
 
 Which files go into which master is listed once, in ``figure_manifest.toml`` (see :func:`load_manifest`). Its paths are
 relative to a *tree*: ``testing`` (the copies in ``./figures`` that ``copy_dropbox_figures.py`` makes; the default) or ``deploy``
-(the paper's ``Figures`` folder; only with ``--tree deploy``). Every master, inputs folder and output path must resolve
-inside the chosen tree, or nothing runs.
+(the paper's ``Figures`` folder; only with ``--tree deploy``). Every master and inputs folder must resolve
+inside the chosen tree, or nothing runs. Embedded finals default to ``<tree>/_final/`` and may be written elsewhere with ``out_dir``.
 
-The notebook that writes the panels is never changed: a dated inputs folder is used only once it is *complete* (every
+The notebook writes the panel SVGs, then can call :func:`build_from_notebook`. A dated inputs folder is used only once it is *complete* (every
 slot file present and readable). Optionally ``--settle-minutes`` also skips folders that changed too recently.
 
 Subcommands (``python linked_figures.py <cmd> [--tree testing|deploy] [--figures figS8 ...]``):
@@ -22,10 +22,11 @@ Subcommands (``python linked_figures.py <cmd> [--tree testing|deploy] [--figures
               ``copy_dropbox_figures`` first (``--no-sync`` to skip)
     verify    read-only: every slot linked, visible and current; static figures' links present; published links intact
     build     update every figure, verify all, write the finished PDFs to ``<tree>/_final/<YYYY-MM-DD>/``
-              with linked panels embedded (build.json, index.html); PNG previews only with ``--previews``;
-              the master stays linked;
+              (or ``--out-dir``) with linked panels embedded (build.json, index.html); PNG previews only
+              with ``--previews``; the master stays linked;
               exits non-zero if any figure failed (a failed figure is never swapped);
               on the testing tree, runs ``copy_dropbox_figures`` first (``--no-sync`` to skip)
+    Notebooks call :func:`build_from_notebook` with the figure names just exported instead of this CLI.
 """
 
 from __future__ import annotations
@@ -1298,14 +1299,27 @@ img{{width:320px;border:1px solid #ccc;background:#fff}} tr.bad th{{color:#b00}}
     return out
 
 
-def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSpec], *, date: Optional[str] = None, rebuild_pdfs: bool = False, settle_seconds: float = 0.0,
-          out_date: Optional[str] = None, previews: bool = False) -> Dict[str, Any]:
+def _print_windows_folder_link(folder: Path) -> str:
+    """Print a Windows-clickable ``file:///`` link to ``folder``. In a notebook, also display it as an HTML link."""
+    resolved = Path(folder).resolve()
+    uri = resolved.as_uri()
+    sys.stdout.write(f'finals folder: {uri}\n')
+    get_ipython = getattr(sys.modules.get('IPython'), 'get_ipython', None)
+    if get_ipython is not None and get_ipython() is not None:
+        from IPython.display import HTML, display
+        display(HTML(f'<a href="{html.escape(uri, quote=True)}" target="_blank">{html.escape(str(resolved))}</a>'))
+    return uri
+
+
+def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSpec], *, date: Optional[str] = None, rebuild_pdfs: bool = False, settle_seconds: float = 0.0, out_date: Optional[str] = None, previews: bool = False, out_dir: Optional[Path] = None) -> Dict[str, Any]:
     """Update every non-static figure, verify all, and write each finished master to ``<final_dir>/<date>/``.
 
     The ``_final`` copy has its linked panels embedded so VectorCraft draws vectors; the master stays linked.
     A PNG beside each PDF is written only when ``previews`` is true.
+    ``out_dir`` replaces ``<final_dir>/<date>`` for that embedded copy, ``build.json``, and ``index.html``.
+    Masters, inputs, and reports stay in the manifest tree; ``out_dir`` may sit outside it.
     """
-    out_dir = manifest.final_dir.joinpath(out_date or _date.today().isoformat())
+    dest = Path(out_dir) if out_dir is not None else manifest.final_dir.joinpath(out_date or _date.today().isoformat())
     results: Dict[str, Dict[str, Any]] = {}
     for fig in figs:
         r: Dict[str, Any] = {'static': fig.static, 'hold': fig.hold, 'master': fig.master_file.as_posix(), 'published': fig.published_name}
@@ -1318,12 +1332,12 @@ def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSp
             r['ok'], r['error'] = False, f'{type(e).__name__}: {e}'
         results[fig.key] = r
     ## END for fig in figs...
-    out_dir.mkdir(parents=True, exist_ok=True)
+    dest.mkdir(parents=True, exist_ok=True)
     for key, r in results.items():
         if not r['ok']:
             continue
         fig = manifest.select([key])[0]
-        dst = out_dir.joinpath(fig.published_name)
+        dst = dest.joinpath(fig.published_name)
         try:
             r['embed'] = embed_linked_copy(client, fig.master_file, dst)
         except Exception as e:  # a proxy PDF is not a finished figure
@@ -1333,10 +1347,10 @@ def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSp
         if previews:
             r['preview'] = _thumb(client, dst, dst.with_suffix('.png'))
     ## END for key, r in results.items()...
-    summary = {'time': datetime.now().isoformat(timespec='seconds'), 'tree': manifest.tree, 'out_dir': out_dir.as_posix(), 'ok': all(r['ok'] for r in results.values()),
+    summary = {'time': datetime.now().isoformat(timespec='seconds'), 'tree': manifest.tree, 'out_dir': dest.as_posix(), 'ok': all(r['ok'] for r in results.values()),
                'failed': [k for k, r in results.items() if not r['ok']], 'figures': results}
-    ## the day's record covers every figure built into out_dir today: a partial build (--figures) updates its own entries only
-    record_path = out_dir.joinpath('build.json')
+    ## the day's record covers every figure built into dest today: a partial build (--figures) updates its own entries only
+    record_path = dest.joinpath('build.json')
     day: Dict[str, Any] = {}
     if record_path.is_file():
         try:
@@ -1347,11 +1361,47 @@ def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSp
     day = {f.key: day[f.key] for f in manifest.figures if f.key in day}  ## manifest order
     record = {**summary, 'ok': all(r.get('ok') for r in day.values()), 'failed': [k for k, r in day.items() if not r.get('ok')], 'figures': day}
     record_path.write_text(json.dumps(record, indent=2, default=str), encoding='utf-8')
-    summary['index'] = write_build_index(out_dir, day, title=f"Figures build {out_dir.name} ({manifest.tree})").as_posix()
+    summary['index'] = write_build_index(dest, day, title=f"Figures build {dest.name} ({manifest.tree})").as_posix()
     log_dir = manifest.reports_dir.joinpath(f"{datetime.now():%Y-%m-%d_%H%M%S}_{manifest.tree}_build")
     log_dir.mkdir(parents=True, exist_ok=True)
     log_dir.joinpath('build.json').write_text(json.dumps(summary, indent=2, default=str), encoding='utf-8')
+    summary['out_dir_uri'] = _print_windows_folder_link(dest)
     return summary
+
+
+NOTEBOOK_FIGURE_KEYS: Dict[str, str] = {
+    'Figure 4': 'fig4',
+    'Figure S3': 'figS3',
+    'Figure S4': 'figS4',
+    'Figure S8': 'figS8',
+}
+
+
+def build_from_notebook(figure_names: Optional[Sequence[str]], *, date: str, out_dir: Optional[Path] = None, sync: bool = True, rebuild_pdfs: bool = True, previews: bool = False, force: bool = False, manifest_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Relink testing-tree masters for notebook figure names and write embedded finals.
+
+    ``figure_names`` uses the notebook labels (``Figure 4``, ``Figure S8``, ...). ``None`` selects every mapped figure.
+    Names with no manifest entry (``Figure S9``) are skipped. Held figures are exported as they stand, without relinking.
+    Finals go to ``figures/_final/<date>/`` unless ``out_dir`` is set. Dropbox inputs are copied into the testing tree first when ``sync`` is true.
+    """
+    names = list(NOTEBOOK_FIGURE_KEYS) if figure_names is None else list(figure_names)
+    keys: List[str] = []
+    for name in names:
+        key = NOTEBOOK_FIGURE_KEYS.get(str(name))
+        if key is None:
+            sys.stderr.write(f'skipping "{name}": no LinkedFiguresPilot manifest entry\n')
+            continue
+        keys.append(key)
+    ## END for name in names...
+
+    if not keys:
+        raise ValueError(f'no manifest figures in {names}')
+    manifest = load_manifest(manifest_path, tree='testing')
+    if sync:
+        sync_testing_tree_from_dropbox(manifest.sandbox)
+    ensure_gui_closed(force)
+    client = VectorCraftClient()
+    return build(client, manifest, manifest.select(keys), date=date, rebuild_pdfs=rebuild_pdfs, previews=previews, out_dir=out_dir, out_date=date)
 
 
 # ==================================================================================================================== #
@@ -1383,6 +1433,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument('--force', action='store_true', help='write even though VectorCraft is running (do not save any master it has open)')
     parser.add_argument('--no-sync', action='store_true', help='skip refreshing the testing tree from Dropbox before update/build (default is to sync)')
     parser.add_argument('--previews', action='store_true', help='build: also write a 330 ppi PNG beside each finished PDF (default: off)')
+    parser.add_argument('--out-dir', type=Path, default=None, help='build: folder for embedded finals (default: <tree>/_final/<today>)')
     args = parser.parse_args(argv)
 
     manifest = load_manifest(args.manifest, tree=args.tree)
@@ -1419,7 +1470,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.dry_run:
             sys.stderr.write('build has no --dry-run; use `update --dry-run` and `verify`\n')
             return 2
-        summary = build(client, manifest, figs, date=args.date, rebuild_pdfs=args.rebuild_pdfs, settle_seconds=settle, previews=args.previews)
+        summary = build(client, manifest, figs, date=args.date, rebuild_pdfs=args.rebuild_pdfs, settle_seconds=settle, previews=args.previews, out_dir=args.out_dir)
         brief = {}
         for k, r in summary['figures'].items():
             result = (r.get('update') or {}).get('result') or ('static' if r['static'] else ('on hold' if r['hold'] else None))
