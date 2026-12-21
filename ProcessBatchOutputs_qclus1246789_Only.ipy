@@ -128,7 +128,7 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --compute
 # ensures DirectionalLaps / DirectionalMergedDecoders / DirectionalDecodersEpochsEvaluations (compute-if-missing) then writes collected_outputs `(decoded_posteriors).h5` only (no pipeline/global pickle rewrite)
 
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-15 --shuffles 512
-ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --shuffles 512 --phases 23
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-21 --shuffles 128 --phases 2
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --phases 012 ## clean run
 
 ## Versioned session pickles (canonical stems stay in place; a later clean run can overwrite them while this snapshot is reused):

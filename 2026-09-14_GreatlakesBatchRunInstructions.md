@@ -28,6 +28,10 @@ export SPIKE3D_REPO_ROOT='/home/halechr/repos'
 ./scripts/unix/repos_pull_changes.sh
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-17 --computer Lab --tbin 0.025 --phases 012
 
+
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-18 --computer Lab --tbin 0.025 --phases 012
+
+
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy
 ```
 
