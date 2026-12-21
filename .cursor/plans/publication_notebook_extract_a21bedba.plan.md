@@ -4,10 +4,10 @@ overview: "Rebuild PhoDibaPaper2024.ipynb from the archive as an execution-order
 todos:
   - id: "copy-spine"
     content: "Replace PhoDibaPaper2024.ipynb with the archive cells listed above, in that execution order, plus section markdown. Do not modify the archive."
-    status: in_progress
+    status: completed
   - id: "tag-cells"
     content: "Apply run_main, run_for_publication, and section tags so each figure tag includes the shared cells it reads."
-    status: pending
+    status: completed
 isProject: false
 ---
 
