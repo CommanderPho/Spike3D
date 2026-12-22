@@ -205,6 +205,10 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-09 --compute
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-22 --computer GL --tbin 0.025 --phases 2 --override-set fig4_fat_minimum_rate_eps
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-22 --computer GL --tbin 0.075 --phases 2 --override-set fig4_fat_minimum_rate_eps
 
+## Decoded-posteriors H5 + Pseudo2D ratemap at the 0.05 Hz decoder floor. Force-rebuilds DirectionalLaps 1D templates, merged Pseudo2D decode, and 1D epoch evaluations. Do not use `--only export_decoded_posteriors_h5` for this: that recipe is compute-if-missing and can re-export old-floor caches. Mutually exclusive with --only.
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-22 --computer GL --tbin 0.025 --phases 2 --override-set export_decoded_posteriors_h5_minimum_rate_eps
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-22 --computer GL --tbin 0.075 --phases 2 --override-set export_decoded_posteriors_h5_minimum_rate_eps
+
 """
 
 # --date / --computer set BATCH_DATE_TO_USE; --tbin / --phases / --shuffles / --only / --override-set / --git-pull / --globus-transfer used later
@@ -486,6 +490,18 @@ _OVERRIDE_SETS: Dict[str, Dict] = {
             'generalized_specific_epochs_decoding': dict(drop_previous_result_and_compute_fresh=True, compute_2D=False, computation_functions_name_includelist=['merged_directional_placefields', 'non_PBE_epochs_results']), # skip inner continuous/evaluate/heuristic
         },
         'description': 'Figure 4 slim FAT recompute: force-rebuild Pseudo2D merged decode + EpochComputations at the active tbin, export FAT CSVs only; skip shuffles/heuristic/spatial/flickering. Keeps --phases and the normal 12h SLURM envelope.',
+    },
+    'export_decoded_posteriors_h5_minimum_rate_eps': {
+        'completion_functions': {
+            'save_custom_session_files_completion_function': save_custom_session_files_completion_function, # collected_outputs `(decoded_posteriors)_tbin-*.h5` + `pseudo2D_ratemap`
+        },
+        'extended_computations_include_includelist': ['split_to_directional_laps', 'merged_directional_placefields', 'directional_decoders_evaluate_epochs'],
+        'extra_extended_computations_include_includelist': [],
+        'force_recompute_override_computations_includelist': ['split_to_directional_laps', 'merged_directional_placefields', 'directional_decoders_evaluate_epochs'], # rebuild 1D templates at current 0.05 floor, then Pseudo2D + 1D epoch decodes
+        'completion_fn_override_kwargs_dict': {
+            'save_custom_session_files_completion_function': dict(enable_save_pipeline_pkl=False, enable_save_global_computations_pkl=False, enable_save_h5=False, should_write_posterior_h5=True, should_write_ratemaps_h5=True),
+        },
+        'description': 'H5 posterior+ratemap export at the 0.05 Hz floor: force-rebuild DirectionalLaps 1D templates, Pseudo2D merged decode, and 1D epoch evaluations, then write `(decoded_posteriors)_tbin-*.h5` with `pseudo2D_ratemap`. Keeps --phases and the normal 12h SLURM envelope.',
     },
 }
 _is_kdiba_session: bool = True
