@@ -201,9 +201,13 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-0
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-09 --computer GL --tbin 0.025 --phases 2 --globus-transfer
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-09 --computer GL --tbin 0.025 --phases 2 --globus-transfer --globus-include-session-files
 
+## Figure 4 slim FAT recompute at the 0.05 Hz decoder floor (Pseudo2D merged decode + EpochComputations; skip shuffles/heuristic/spatial/flickering). Keeps --phases and the normal 12h SLURM envelope. Mutually exclusive with --only.
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-22 --computer GL --tbin 0.025 --phases 2 --override-set fig4_fat_minimum_rate_eps
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-22 --computer GL --tbin 0.075 --phases 2 --override-set fig4_fat_minimum_rate_eps
+
 """
 
-# --date / --computer set BATCH_DATE_TO_USE; --tbin / --phases / --shuffles / --only / --git-pull / --globus-transfer used later
+# --date / --computer set BATCH_DATE_TO_USE; --tbin / --phases / --shuffles / --only / --override-set / --git-pull / --globus-transfer used later
 # e.g. ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --computer Apogee
 _cli_parser = argparse.ArgumentParser(add_help=False)
 _cli_parser.add_argument('--date', type=str, default=datetime.now().strftime('%Y-%m-%d'), help='Batch day date YYYY-MM-DD used in BATCH_DATE_TO_USE. Default: today')
@@ -212,6 +216,7 @@ _cli_parser.add_argument('--tbin', type=str, default='0.025', help='Decoding tim
 _cli_parser.add_argument('--phases', type=str, default='2', help='Phase digits to generate: 0=clean, 1=continued, 2=final, 3=figure. Default: 2')
 _cli_parser.add_argument('--shuffles', type=int, default=64, help='num_shuffles for rank-order / epoch-score shuffles. Default: 64')
 _cli_parser.add_argument('--only', type=str, default=None, help='Optional targeted-export recipe overlay (does not permanently change default phase dicts). Recipes: export_decoded_posteriors_h5; export_decoded_variables_evaluation; figures_export_laps_correct_decoder_side_by_side; figures_export_continuous_4decoder_rasters_and_context; figures_export_pbe_4decoder_pseudo2D_concat; figures_export_2d_position_over_time; export_train_test_pos_err; export_paper_fig2_fig3 (aliases: export_fig2_fig3, paper_fig2_fig3, ..._completion_function). Forces final_run + recipe completion function(s) with recipe-specific prereq computations. Local loadedSessPickle is never rewritten; global -tbin pickle may be updated IF_CHANGED.')
+_cli_parser.add_argument('--override-set', type=str, default=None, help='Named generate overlay from _OVERRIDE_SETS. Sparse: omitted keys keep defaults. Mutually exclusive with --only.')
 _cli_parser.add_argument('--status', action='store_true', help='Early exit (before heavy imports): print + run newest matching submit_phase_chains_*.sh --status (Slurm only).')
 _cli_parser.add_argument('--cancel', action='store_true', help='Early exit (before heavy imports): print + run newest matching submit_phase_chains_*.sh --cancel (Slurm only).')
 _cli_parser.add_argument('--git-pull', action='store_true', help='Before heavy imports: git pull NeuroPy/pyPhoCoreHelpers/pyPhoPlaceCellAnalysis/Spike3D (cross-platform repos_pull_changes). Honored early near top of this script.')
@@ -232,6 +237,8 @@ if _use_versioned_results_name:
     BatchResultVersionHelpers.version_token(_use_versioned_results_name)
 if bool(_cli_args.status) and bool(_cli_args.cancel):
     raise SystemExit('ERROR: --status and --cancel are mutually exclusive.')
+if (_cli_args.only is not None) and (_cli_args.override_set is not None):
+    raise SystemExit('ERROR: --only and --override-set are mutually exclusive.')
 _enable_globus_transfer: bool = bool(_cli_args.globus_transfer) or bool(_cli_args.globus_include_session_files)
 _globus_include_session_files: bool = bool(_cli_args.globus_include_session_files)
 if bool(_cli_args.globus_include_session_files) and (not bool(_cli_args.globus_transfer)):
@@ -466,6 +473,21 @@ _ONLY_MODE_RECIPES['export_fig2_fig3'] = _ONLY_MODE_RECIPES['export_paper_fig2_f
 _ONLY_MODE_RECIPES['paper_fig2_fig3'] = _ONLY_MODE_RECIPES['export_paper_fig2_fig3']
 _ONLY_MODE_RECIPES['pbe_flickering'] = _ONLY_MODE_RECIPES['export_pbe_flickering']
 _ONLY_MODE_RECIPES['compute_and_export_pbe_flickering_completion_function'] = _ONLY_MODE_RECIPES['export_pbe_flickering']
+# --override-set: sparse named generate overlays (omitted keys keep defaults). Mutually exclusive with --only.
+_OVERRIDE_SETS: Dict[str, Dict] = {
+    'fig4_fat_minimum_rate_eps': {
+        'completion_functions': {
+            'generalized_decode_epochs_dict_and_export_results_completion_function': generalized_decode_epochs_dict_and_export_results_completion_function, # FAT `_tbin-*` CSVs
+        },
+        'extended_computations_include_includelist': ['split_to_directional_laps', 'merged_directional_placefields', 'non_PBE_epochs_results', 'generalized_specific_epochs_decoding'], # split is a prereq only; Figure 4 is Pseudo2D
+        'extra_extended_computations_include_includelist': [],
+        'force_recompute_override_computations_includelist': ['merged_directional_placefields', 'non_PBE_epochs_results', 'generalized_specific_epochs_decoding'], # do not force-recompute split_to_directional_laps
+        'force_recompute_override_computation_kwargs_dict': {
+            'generalized_specific_epochs_decoding': dict(drop_previous_result_and_compute_fresh=True, compute_2D=False, computation_functions_name_includelist=['merged_directional_placefields', 'non_PBE_epochs_results']), # skip inner continuous/evaluate/heuristic
+        },
+        'description': 'Figure 4 slim FAT recompute: force-rebuild Pseudo2D merged decode + EpochComputations at the active tbin, export FAT CSVs only; skip shuffles/heuristic/spatial/flickering. Keeps --phases and the normal 12h SLURM envelope.',
+    },
+}
 _is_kdiba_session: bool = True
 # %%
 
@@ -540,6 +562,7 @@ _time_checkpoint('paths: build_concrete_session_folders')
 # e.g. --phases 0123 (all), --phases 12 (continued+final), --phases 23 (final+figure); default 2
 # --shuffles: e.g. 64 (default), 1024
 # --only: optional single-export recipe (e.g. export_decoded_posteriors_h5); overrides phases/completions/extended includelist for this generate only
+# --override-set: optional sparse named overlay from _OVERRIDE_SETS (omitted keys keep defaults; mutually exclusive with --only)
 _PHASE_DIGIT_MAP = {
     '0': ProcessingScriptPhases.clean_run,
     '1': ProcessingScriptPhases.continued_run,
@@ -596,6 +619,55 @@ if _only_key is not None:
     print(f'  slurm defaults (--only): time={_ONLY_MODE_SLURM_DEFAULTS["slurm_time"]!r} mem={_ONLY_MODE_SLURM_DEFAULTS["slurm_mem"]!r} largemem={_ONLY_MODE_SLURM_DEFAULTS["should_use_largemem"]}')
     print(f'  note: local loadedSessPickle not rewritten; global -tbin pickle may update IF_CHANGED after prereq compute')
 ## END if _only_key is not None...
+
+# Optional --override-set overlay: sparse named generate bundle (omitted keys keep defaults; does not force final_run / 3h SLURM / compute-if-missing).
+_override_set_key: Optional[str] = (str(_cli_args.override_set).strip() if _cli_args.override_set is not None else None) or None
+_override_set: Optional[Dict] = None
+if _override_set_key is not None:
+    if _override_set_key not in _OVERRIDE_SETS:
+        raise ValueError(f'Unknown --override-set={_override_set_key!r}; known sets: {sorted(set(_OVERRIDE_SETS.keys()))}')
+    _override_set = _OVERRIDE_SETS[_override_set_key]
+    if 'phases' in _override_set:
+        _cli_phases_before_override_set = [p.value for p in phases_to_generate]
+        phases_to_generate = list(_override_set['phases'])
+        if _cli_phases_before_override_set != [p.value for p in phases_to_generate]:
+            print(f'WARN: --override-set={_override_set_key!r} overrides --phases {_cli_args.phases!r} ({_cli_phases_before_override_set}) -> {[p.value for p in phases_to_generate]}')
+    ## END if 'phases' in _override_set...
+    if 'completion_functions' in _override_set:
+        _override_set_completion_functions_dict: Dict[str, Callable] = dict(_override_set['completion_functions'])
+        for _phase in phases_to_generate:
+            phase_any_run_custom_user_completion_functions_dict_dict[_phase] = dict(_override_set_completion_functions_dict)
+        ## END for _phase in phases_to_generate...
+        if _enable_globus_transfer:
+            for _phase in phases_to_generate:
+                phase_any_run_custom_user_completion_functions_dict_dict[_phase] = {
+                    **phase_any_run_custom_user_completion_functions_dict_dict[_phase],
+                    'globus_transfer_registered_outputs_completion_function': globus_transfer_registered_outputs_completion_function,
+                }
+            ## END for _phase in phases_to_generate...
+            print(f'cli --override-set + --globus-transfer: appended globus_transfer_registered_outputs_completion_function last')
+        ## END if _enable_globus_transfer...
+    ## END if 'completion_functions' in _override_set...
+    if 'extended_computations_include_includelist' in _override_set:
+        custom_phase_extended_computations_include_includelist = list(_override_set['extended_computations_include_includelist'])
+    if 'extra_extended_computations_include_includelist' in _override_set:
+        extra_extended_computations_include_includelist = list(_override_set['extra_extended_computations_include_includelist'])
+    print(f'cli --override-set={_override_set_key!r}: {_override_set.get("description", "")}')
+    if 'completion_functions' in _override_set:
+        print(f'  completion_functions: {list(_override_set["completion_functions"].keys())}')
+    if custom_phase_extended_computations_include_includelist is not None:
+        print(f'  custom_phase_extended_computations_include_includelist: {custom_phase_extended_computations_include_includelist}')
+    if 'should_freeze_pipeline_updates' in _override_set:
+        print(f'  should_freeze_pipeline_updates: {_override_set["should_freeze_pipeline_updates"]}')
+    if 'force_recompute_override_computations_includelist' in _override_set:
+        print(f'  force_recompute_override_computations_includelist: {_override_set["force_recompute_override_computations_includelist"]}')
+    _override_set_slurm_keys = [k for k in ('slurm_time', 'slurm_mem', 'should_use_largemem') if k in _override_set]
+    if _override_set_slurm_keys:
+        print(f'  slurm overrides (--override-set): {_override_set_slurm_keys} -> { {k: _override_set[k] for k in _override_set_slurm_keys} }')
+    else:
+        print(f'  slurm: keeping phase/template defaults (no --override-set slurm_* keys)')
+    print(f'  note: omitted keys keep generate defaults; local loadedSessPickle not rewritten on continued/final')
+## END if _override_set_key is not None...
 
 # batch_execution_target: str = 'slurm'  # GL default; 'linux_standalone' for Lab bash
 _batch_host_tag: str = BATCH_DATE_TO_USE.rsplit('_', 1)[-1]  # e.g. '2026-10-21_GL' -> 'GL'
@@ -841,6 +913,27 @@ if _only_recipe is not None:
     ## END if _recipe_force_recompute_computation_kwargs_dict...
 ## END if _only_recipe is not None...
 
+# --override-set kwargs (applied here after the shared kwargs dict exists; omitted keys keep defaults):
+if _override_set is not None:
+    _override_set_completion_fn_override_kwargs_dict: Dict[str, Dict] = _override_set.get('completion_fn_override_kwargs_dict', None) or {}
+    if _override_set_completion_fn_override_kwargs_dict:
+        for _fn_name_for_kwargs, _fn_override_kwargs in _override_set_completion_fn_override_kwargs_dict.items():
+            custom_user_completion_function_override_kwargs_dict[_fn_name_for_kwargs] = {**custom_user_completion_function_override_kwargs_dict.get(_fn_name_for_kwargs, {}), **dict(_fn_override_kwargs)}
+            print(f'--override-set={_override_set_key!r} completion_fn_override_kwargs_dict[{_fn_name_for_kwargs}]: {_fn_override_kwargs}')
+        ## END for _fn_name_for_kwargs, _fn_override_kwargs in _override_set_completion_fn_override_kwargs_dict.items()...
+    ## END if _override_set_completion_fn_override_kwargs_dict...
+    _override_set_force_recompute_computation_kwargs_dict: Dict = _override_set.get('force_recompute_override_computation_kwargs_dict', None) or {}
+    if _override_set_force_recompute_computation_kwargs_dict:
+        for _comp_name, _comp_kwargs in _override_set_force_recompute_computation_kwargs_dict.items():
+            _merged_comp_kwargs: Dict = {**force_recompute_override_computation_kwargs_dict.get(_comp_name, {}), **dict(_comp_kwargs)}
+            if (_comp_name == 'directional_train_test_split') and ('laps_decoding_time_bin_size' not in _merged_comp_kwargs):
+                _merged_comp_kwargs['laps_decoding_time_bin_size'] = laps_decoding_time_bin_size  # inject --tbin (set defined before cli_tbin parse)
+            force_recompute_override_computation_kwargs_dict[_comp_name] = _merged_comp_kwargs
+        ## END for _comp_name, _comp_kwargs in _override_set_force_recompute_computation_kwargs_dict.items()...
+        print(f'--override-set={_override_set_key!r} force_recompute_override_computation_kwargs_dict: {_override_set_force_recompute_computation_kwargs_dict}')
+    ## END if _override_set_force_recompute_computation_kwargs_dict...
+## END if _override_set is not None...
+
 if _use_versioned_results_name:
     # custom_save_pipeline_as names pickles from qclu/frate/tbin, not the handler override path. Leave those flags off so a versioned run cannot rewrite the canonical stems; the handler writes the versioned global pickle.
     custom_user_completion_function_override_kwargs_dict['save_custom_session_files_completion_function'] = {
@@ -962,6 +1055,17 @@ for active_phase in phases_to_generate:
         print(f'--only={_only_key!r}: slurm_time={active_phase_dict["slurm_time"]!r} slurm_mem={active_phase_dict["slurm_mem"]!r} should_use_largemem={active_phase_dict["should_use_largemem"]}')
     ## END if _only_key is not None...
 
+    if _override_set is not None:
+        if _override_set.get('should_freeze_pipeline_updates', False):
+            active_phase_dict['should_freeze_pipeline_updates'] = True  # template: should_compute=False + SavingOptions.NEVER for local AND global pickles
+            print(f'--override-set={_override_set_key!r}: forcing should_freeze_pipeline_updates=True (will not rewrite session or global computation pickles)')
+        _override_set_slurm_kwargs: Dict = {k: _override_set[k] for k in ('slurm_time', 'slurm_mem', 'should_use_largemem') if k in _override_set}
+        if _override_set_slurm_kwargs:
+            active_phase_dict.update(_override_set_slurm_kwargs)
+            print(f'--override-set={_override_set_key!r}: slurm overrides={_override_set_slurm_kwargs}')
+        ## END if _override_set_slurm_kwargs...
+    ## END if _override_set is not None...
+
     active_phase_dict['override_custom_pickle_suffix'] = override_custom_pickle_suffix
     active_phase_dict['decoding_time_bin_filename_suffix'] = decoding_time_bin_filename_suffix
     if _use_versioned_results_name:
@@ -1001,6 +1105,10 @@ for active_phase in phases_to_generate:
         if _only_key is not None and ('force_recompute_override_computations_includelist' in _ONLY_MODE_RECIPES[_only_key]):
             active_phase_dict['force_recompute_override_computations_includelist'] = list(_ONLY_MODE_RECIPES[_only_key]['force_recompute_override_computations_includelist'])
             print(f'--only={_only_key!r}: force_recompute_override_computations_includelist={active_phase_dict["force_recompute_override_computations_includelist"]}')
+        # --override-set may pin force_recompute (including a non-empty list); omit the key to keep the default tbin intersection:
+        if _override_set is not None and ('force_recompute_override_computations_includelist' in _override_set):
+            active_phase_dict['force_recompute_override_computations_includelist'] = list(_override_set['force_recompute_override_computations_includelist'])
+            print(f'--override-set={_override_set_key!r}: force_recompute_override_computations_includelist={active_phase_dict["force_recompute_override_computations_includelist"]}')
         if active_phase.value != ProcessingScriptPhases.continued_run.value:
             _force_names = active_phase_dict.get('force_recompute_override_computations_includelist', None)
             if (_force_names is not None) and ('epoch_score_shuffle_analysis' in _force_names):
