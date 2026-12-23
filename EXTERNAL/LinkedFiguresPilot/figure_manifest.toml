@@ -144,22 +144,37 @@ purge_hidden_containing = [".svg", ".vectorcraft"]
 key = "fig5"
 master = "Artboard 5.pdf"
 inputs = "UneditedSources/Figure 5 - Measured v Decoded Occupancy/Inputs"
-hold = "The 2026-12-09 Figure5_by_animal_soft_Pr.svg gained rows (Replays heuristic-passing, ...): 2398 pt tall vs 556 pt in the layout. Decide the panel/layout first."
+# Current notebook export uses the LongShort mosaic stems. linked_figures.py places those panels at 100% and grows the artboard to the mosaic height.
+# Default slots are the by-animal mosaic; ``figures_config_dict`` ``export_type`` can switch to by-session or across-all-animals stems.
 # Each legend file sits twice in the master: the copy on the artboard is replaced, the one on the pasteboard is left.
+ignore_files = [
+  "Figure5_by_session_soft_Pr_LongShort",
+  "Figure5_by_session_soft_Pr_LongShort_legend",
+  "Figure5_by_session_soft_Pr_LongShort_endcap_legend",
+  "Figure5_sum_across_animals_soft_Pr_LongShort",
+  "Figure5_sum_across_animals_soft_Pr_LongShort_legend",
+  "Figure5_sum_across_animals_soft_Pr_LongShort_endcap_legend",
+  "Figure5_all_animals_separate_series_soft_Pr_LongShort",
+  "Figure5_all_animals_separate_series_soft_Pr_LongShort_legend",
+  "Figure5_all_animals_separate_series_soft_Pr_LongShort_endcap_legend",
+  "Figure5_by_animal_soft_Pr",
+  "Figure5_by_animal_soft_Pr_legend",
+  "Figure5_by_animal_soft_Pr_endcap_legend",
+]
 
   [[figure.slot]]
   name = "F5_by_animal"
-  file = "Figure5_by_animal_soft_Pr"
+  file = "Figure5_by_animal_soft_Pr_LongShort"
   legacy_name = "Figure5_by_animal_soft_Pr.svg"
 
   [[figure.slot]]
   name = "F5_legend"
-  file = "Figure5_by_animal_soft_Pr_legend"
+  file = "Figure5_by_animal_soft_Pr_LongShort_legend"
   legacy_name = "Figure5_by_animal_soft_Pr_legend.svg"
 
   [[figure.slot]]
   name = "F5_endcap_legend"
-  file = "Figure5_by_animal_soft_Pr_endcap_legend"
+  file = "Figure5_by_animal_soft_Pr_LongShort_endcap_legend"
   legacy_name = "Figure5_by_animal_soft_Pr_endcap_legend.svg"
 
 

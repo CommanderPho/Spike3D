@@ -128,7 +128,31 @@ FIG2_RESTYLED_TITLE_NAMES: Tuple[str, ...] = ('Lap (θ) Firing Rates', 'PBE Firi
 FIG2_ARTBOARD_WIDTH_PT: float = 468.0  ## 6.5 in publication width
 FIG2_LAYOUT_MARGIN_PT: float = 4.0
 FIG2_LAYOUT_GAP_PT: float = 6.0
+FIG2_TITLE_GAP_PT: float = 4.0  ## space between the panel letter and the panel title/art top
 FIG2_SCALE_TOLERANCE: float = 0.03
+FIG5_KEY: str = 'fig5'
+FIG5_MOSAIC_SLOT: str = 'F5_by_animal'
+FIG5_LEGEND_SLOT: str = 'F5_legend'
+FIG5_ENDCAP_SLOT: str = 'F5_endcap_legend'
+FIG5_ARTBOARD_WIDTH_PT: float = 468.0
+FIG5_LAYOUT_MARGIN_PT: float = 4.0
+FIG5_LAYOUT_GAP_PT: float = 4.0
+FIG5_SCALE_TOLERANCE: float = 0.03
+FIG5_DEFAULT_EXPORT_TYPE: str = 'by_animal'
+FIG5_EXPORT_TYPE_ALIASES: Dict[str, str] = {
+    'by_session': 'by_session',
+    'by_animal': 'by_animal',
+    'across_all_animals': 'across_all_animals',
+    'sum_across_animals': 'across_all_animals',
+    'all_animals_separate_series': 'all_animals_separate_series',
+}
+FIG5_EXPORT_STEMS: Dict[str, str] = {
+    'by_session': 'Figure5_by_session_soft_Pr_LongShort',
+    'by_animal': 'Figure5_by_animal_soft_Pr_LongShort',
+    'across_all_animals': 'Figure5_sum_across_animals_soft_Pr_LongShort',
+    'all_animals_separate_series': 'Figure5_all_animals_separate_series_soft_Pr_LongShort',
+}
+FIG5_KNOWN_MOSAIC_STEMS: Tuple[str, ...] = tuple(FIG5_EXPORT_STEMS.values())
 
 
 # ==================================================================================================================== #
@@ -234,6 +258,63 @@ def fig4_inactive_slot_names(separate_laps_pbes_figures: bool = False) -> Tuple[
     return (FIG4_ALL_SUMMARY_SLOT,) if separate_laps_pbes_figures else FIG4_SPLIT_SUMMARY_SLOTS
 
 
+def fig5_config(figures_config_dict: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    """Figure 5 linked-figure config from ``{'Figure 5': cfg}`` or a bare ``export_type`` dict."""
+    if not figures_config_dict:
+        return {}
+    if 'Figure 5' in figures_config_dict:
+        return dict(figures_config_dict.get('Figure 5') or {})
+    if 'export_type' in figures_config_dict:
+        return dict(figures_config_dict)
+    return {}
+
+
+def fig5_export_type(cfg: Optional[Mapping[str, Any]] = None, *, default: str = FIG5_DEFAULT_EXPORT_TYPE) -> str:
+    """Resolved Figure 5 mosaic export: ``by_session``, ``by_animal``, ``across_all_animals``, or ``all_animals_separate_series``."""
+    raw = str((cfg or {}).get('export_type') or default).strip() or default
+    export_type = FIG5_EXPORT_TYPE_ALIASES.get(raw)
+    if export_type is None:
+        raise ValueError(f"Figure 5 export_type {raw!r} is not one of {sorted(set(FIG5_EXPORT_TYPE_ALIASES))}")
+    if (export_type == 'across_all_animals') and bool((cfg or {}).get('all_animals_separate_series')):
+        return 'all_animals_separate_series'
+    return export_type
+
+
+def fig5_mosaic_stem(cfg: Optional[Mapping[str, Any]] = None) -> str:
+    """LongShort mosaic stem written by ``Figure5.export_decoded_occupancy_mosaics`` for this config."""
+    return FIG5_EXPORT_STEMS[fig5_export_type(cfg)]
+
+
+def figure_for_fig5_layout(fig: FigureSpec, figures_config_dict: Optional[Mapping[str, Any]] = None) -> FigureSpec:
+    """Return ``fig`` unchanged, or a fig5 copy whose mosaic/legend stems match ``export_type``."""
+    if fig.key != FIG5_KEY:
+        return fig
+    cfg = fig5_config(figures_config_dict)
+    if not cfg:
+        return fig
+    stem = fig5_mosaic_stem(cfg)
+    slots = []
+    for slot in fig.slots:
+        if slot.name == FIG5_MOSAIC_SLOT:
+            slots.append(replace(slot, file=stem))
+        elif slot.name == FIG5_LEGEND_SLOT:
+            slots.append(replace(slot, file=f'{stem}_legend'))
+        elif slot.name == FIG5_ENDCAP_SLOT:
+            slots.append(replace(slot, file=f'{stem}_endcap_legend'))
+        else:
+            slots.append(slot)
+    ## END for slot in fig.slots...
+
+    extra_ignore: List[str] = []
+    for other in FIG5_KNOWN_MOSAIC_STEMS:
+        if other != stem:
+            extra_ignore.extend([other, f'{other}_legend', f'{other}_endcap_legend'])
+    ## END for other in FIG5_KNOWN_MOSAIC_STEMS...
+    used = {stem, f'{stem}_legend', f'{stem}_endcap_legend'}
+    ignore_files = tuple(s for s in dict.fromkeys(list(fig.ignore_files) + extra_ignore) if s not in used)
+    return replace(fig, slots=tuple(slots), ignore_files=ignore_files)
+
+
 def figure_for_figs8_layout(fig: FigureSpec, figures_config_dict: Optional[Mapping[str, Any]] = None) -> FigureSpec:
     """Return ``fig`` unchanged, or a figS8 copy whose scatter slots and summary stem match the notebook config."""
     if (fig.key != FIGS8_KEY) or (not figures_config_dict) or ('Figure S8' not in figures_config_dict):
@@ -287,6 +368,8 @@ def layout_figure(fig: FigureSpec, *, figures_config_dict: Optional[Mapping[str,
     if fig.key == FIG4_KEY:
         separate = resolve_separate_laps_pbes_figures(figures_config_dict, figure_name='Figure 4', default=separate_laps_pbes_figures) if figures_config_dict else separate_laps_pbes_figures
         return figure_for_fig4_layout(fig, separate)
+    if fig.key == FIG5_KEY:
+        return figure_for_fig5_layout(fig, figures_config_dict)
     if fig.key == FIGS8_KEY:
         return figure_for_figs8_layout(fig, figures_config_dict)
     return fig
@@ -1297,7 +1380,7 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
         ## END for stem, p in pdfs.items()...
     try:
         plan = plan_migration(fig, query, boxes, pdfs)
-        if fig.key == FIG2_KEY:
+        if fig.key in (FIG2_KEY, FIG5_KEY):
             for placement in plan.placements:
                 box = boxes[next(s.file for s in fig.slots if s.name == placement.slot)]
                 placement.rect = [placement.source_bounds['x'], placement.source_bounds['y'], box.page_w, box.page_h]
@@ -1318,7 +1401,7 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
     work = master.parent
     stage1 = work.joinpath(f'.{master.stem}.migrating1.pdf')
     stage2 = work.joinpath(f'.{master.stem}.migrating2.pdf')
-    layout_tmp: Optional[Path] = work.joinpath(f'.{master.stem}.fig2layout.pdf') if fig.key == FIG2_KEY else None
+    layout_tmp: Optional[Path] = work.joinpath(f'.{master.stem}.figlayout.pdf') if fig.key in (FIG2_KEY, FIG5_KEY) else None
     try:
         ## 1) place every linked PDF (ids are only known afterwards)
         steps = client.run(input=source_master, commands=[('file.place', {'path': p.pdf, 'link': True, 'rect': p.rect, 'crop': 'crop', 'showImportOptions': False}) for p in plan.placements] + [('file.saveCopy', {'path': str(stage1)})])
@@ -1338,6 +1421,10 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
         client.run(input=stage1, commands=cmds)
         if fig.key == FIG2_KEY and layout_tmp is not None:
             summary['layout'] = apply_fig2_layout(client, stage2, layout_tmp)
+            os.replace(layout_tmp, stage2)
+            layout_tmp = None
+        elif fig.key == FIG5_KEY and layout_tmp is not None:
+            summary['layout'] = apply_fig5_layout(client, stage2, layout_tmp)
             os.replace(layout_tmp, stage2)
             layout_tmp = None
         verification = verify_master(client, stage2, fig, expected_pdfs=pdfs, sandbox=manifest.sandbox)
@@ -1587,10 +1674,13 @@ def apply_fig2_layout(client: VectorCraftClient, master: Path, dest: Path) -> Di
         slot_a_x += extra
         b_x += extra
         slot_b_x += extra
-    panel_y = FIG2_LAYOUT_MARGIN_PT + letter_h + FIG2_LAYOUT_GAP_PT
-    art_h = panel_y + page_h + FIG2_LAYOUT_MARGIN_PT
+    letter_bottom = FIG2_LAYOUT_MARGIN_PT + letter_h
     slot_x = {'F2a': slot_a_x, 'F2b': slot_b_x}
     slot_w, slot_h = page_w, page_h
+    ## Pull each panel up so its title/art sits just under the letter; the empty SVG page top can sit above the artboard.
+    slot_y = {slot_name: (letter_bottom + FIG2_TITLE_GAP_PT - box.art_y) for slot_name, box in zip(FIG2_SLOT_NAMES, page_sizes)}
+    art_bottom = max(slot_y[slot_name] + box.art_y + box.art_h for slot_name, box in zip(FIG2_SLOT_NAMES, page_sizes))
+    art_h = art_bottom + FIG2_LAYOUT_MARGIN_PT
 
     cmds.append(('object.setProps', {'ids': [letters['a'].id], 'visible': True}))
     cmds.append(('object.setProps', {'ids': [letters['b'].id], 'visible': True}))
@@ -1600,13 +1690,14 @@ def apply_fig2_layout(client: VectorCraftClient, master: Path, dest: Path) -> Di
     cmds.append(('object.setBounds', {'x': b_x, 'y': FIG2_LAYOUT_MARGIN_PT, 'width': letter_w, 'height': letter_h, 'reference': 0}))
     for slot_name, node, box in zip(FIG2_SLOT_NAMES, slot_nodes, page_sizes):
         cmds.append(('select.set', {'ids': [node.id]}))
-        cmds.append(('object.setBounds', {'x': slot_x[slot_name], 'y': panel_y, 'width': slot_w, 'height': slot_h, 'reference': 0}))
+        cmds.append(('object.setBounds', {'x': slot_x[slot_name], 'y': slot_y[slot_name], 'width': slot_w, 'height': slot_h, 'reference': 0}))
         cmds.append(('links.placementOptions', {'ids': [node.id], **TOP_LEFT_100}))
     ## END for slot_name, node, box in zip(...)
     cmds.append(('artboard.setProps', {'index': 0, 'width': art_w, 'height': art_h}))
     cmds.append(('file.saveCopy', {'path': str(dest)}))
     client.run(input=master, commands=cmds)
-    return {'hidden_restyled_layers': hidden_layers, 'hidden_restyled_titles': hidden_titles, 'slot_size': [slot_w, slot_h], 'artboard': [art_w, art_h], 'native_page': [page_w, page_h]}
+    return {'hidden_restyled_layers': hidden_layers, 'hidden_restyled_titles': hidden_titles, 'slot_size': [slot_w, slot_h], 'slot_y': slot_y,
+            'artboard': [art_w, art_h], 'native_page': [page_w, page_h]}
 
 
 def fig2_layout_needs_update(query: DocQuery) -> bool:
@@ -1636,6 +1727,71 @@ def fig2_layout_needs_update(query: DocQuery) -> bool:
     ## END for slot_name in FIG2_SLOT_NAMES...
     if len(slot_sizes) == 2 and (abs(slot_sizes[0][0] - slot_sizes[1][0]) > BOUNDS_TOLERANCE_PT or abs(slot_sizes[0][1] - slot_sizes[1][1]) > BOUNDS_TOLERANCE_PT):
         return True
+    ## The matplotlib page has empty space above the title; a slot whose top sits on the letter row still shows that gap.
+    for slot_name in FIG2_SLOT_NAMES:
+        named = query.named(f'{SLOT_PREFIX}{slot_name}')
+        if float((named[0].bounds or {}).get('y', 0.0)) >= FIG2_LAYOUT_MARGIN_PT:
+            return True
+    ## END for slot_name in FIG2_SLOT_NAMES...
+    return False
+
+
+def apply_fig5_layout(client: VectorCraftClient, master: Path, dest: Path) -> Dict[str, Any]:
+    """Place the Figure 5 mosaic and legends at 100% native size and grow the artboard to fit."""
+    q = query_document(client, master, [SLOT_PREFIX])
+    slot_nodes = {}
+    page_sizes = {}
+    for slot_name in (FIG5_LEGEND_SLOT, FIG5_ENDCAP_SLOT, FIG5_MOSAIC_SLOT):
+        named = q.named(f'{SLOT_PREFIX}{slot_name}')
+        if len(named) != 1:
+            raise ValueError(f"[fig5] missing slot 'slot:{slot_name}'")
+        slot_nodes[slot_name] = named[0]
+        link = q.link_of(named[0].id) or {}
+        pdf = Path(str(link.get('path') or ''))
+        if not pdf.is_file():
+            raise ValueError(f"[fig5] slot 'slot:{slot_name}' has no readable link")
+        page_sizes[slot_name] = panel_box(client, pdf)
+    ## END for slot_name in ...
+    legend = page_sizes[FIG5_LEGEND_SLOT]
+    endcap = page_sizes[FIG5_ENDCAP_SLOT]
+    mosaic = page_sizes[FIG5_MOSAIC_SLOT]
+    legend_h = max(legend.page_h, endcap.page_h)
+    mosaic_x = max((FIG5_ARTBOARD_WIDTH_PT - mosaic.page_w) / 2.0, FIG5_LAYOUT_MARGIN_PT)
+    mosaic_y = FIG5_LAYOUT_MARGIN_PT + legend_h + FIG5_LAYOUT_GAP_PT
+    legend_x = FIG5_LAYOUT_MARGIN_PT + 80.0
+    endcap_x = FIG5_ARTBOARD_WIDTH_PT - FIG5_LAYOUT_MARGIN_PT - endcap.page_w
+    art_w = max(FIG5_ARTBOARD_WIDTH_PT, mosaic_x + mosaic.page_w + FIG5_LAYOUT_MARGIN_PT)
+    art_h = mosaic_y + mosaic.page_h + FIG5_LAYOUT_MARGIN_PT
+    cmds: List[Any] = [
+        ('object.setProps', {'ids': [slot_nodes[name].id for name in slot_nodes], 'visible': True}),
+        ('select.set', {'ids': [slot_nodes[FIG5_LEGEND_SLOT].id]}),
+        ('object.setBounds', {'x': legend_x, 'y': FIG5_LAYOUT_MARGIN_PT, 'width': legend.page_w, 'height': legend.page_h, 'reference': 0}),
+        ('links.placementOptions', {'ids': [slot_nodes[FIG5_LEGEND_SLOT].id], **TOP_LEFT_100}),
+        ('select.set', {'ids': [slot_nodes[FIG5_ENDCAP_SLOT].id]}),
+        ('object.setBounds', {'x': endcap_x, 'y': FIG5_LAYOUT_MARGIN_PT, 'width': endcap.page_w, 'height': endcap.page_h, 'reference': 0}),
+        ('links.placementOptions', {'ids': [slot_nodes[FIG5_ENDCAP_SLOT].id], **TOP_LEFT_100}),
+        ('select.set', {'ids': [slot_nodes[FIG5_MOSAIC_SLOT].id]}),
+        ('object.setBounds', {'x': mosaic_x, 'y': mosaic_y, 'width': mosaic.page_w, 'height': mosaic.page_h, 'reference': 0}),
+        ('links.placementOptions', {'ids': [slot_nodes[FIG5_MOSAIC_SLOT].id], **TOP_LEFT_100}),
+        ('artboard.setProps', {'index': 0, 'width': art_w, 'height': art_h}),
+        ('file.saveCopy', {'path': str(dest)}),
+    ]
+    client.run(input=master, commands=cmds)
+    return {'artboard': [art_w, art_h], 'mosaic': [mosaic.page_w, mosaic.page_h], 'legend': [legend.page_w, legend.page_h], 'endcap': [endcap.page_w, endcap.page_h]}
+
+
+def fig5_layout_needs_update(query: DocQuery) -> bool:
+    """Whether Artboard 5 still scales the linked Figure 5 panels below native size."""
+    for slot_name in (FIG5_LEGEND_SLOT, FIG5_ENDCAP_SLOT, FIG5_MOSAIC_SLOT):
+        named = query.named(f'{SLOT_PREFIX}{slot_name}')
+        if len(named) != 1 or (not effective_visible(named[0], query.nodes)):
+            return True
+        bounds = named[0].bounds or {}
+        link = query.link_of(named[0].id) or {}
+        page_w = float(link.get('pageWidth') or 0.0)
+        if page_w > 0 and abs(float(bounds.get('width', 0.0)) / page_w - 1.0) > FIG5_SCALE_TOLERANCE:
+            return True
+    ## END for slot_name in ...
     return False
 
 
@@ -1644,7 +1800,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     """Relink every slot of ``fig`` to the chosen dated inputs folder, verify, back up, swap, report.
 
     A figure whose slots already link those very files, all current, is left untouched (``result: up-to-date``).
-    Figure 4 and Figure S8 also switch layout from ``figures_config_dict``. Figure 2 shows the notebook slots and hides the restyled overlays.
+    Figure 4, Figure 5, and Figure S8 also switch layout from ``figures_config_dict``. Figure 2 shows the notebook slots and hides the restyled overlays.
     """
     assert fig.relinked, f'[{fig.key}] is ' + (f'on hold: {fig.hold}' if fig.hold else 'static: nothing to update')
     separate_laps_pbes_figures = layout_separate_laps_pbes_figures(fig, figures_config_dict=figures_config_dict, separate_laps_pbes_figures=separate_laps_pbes_figures)
@@ -1686,6 +1842,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
                                'skipped_newer_inputs': [f'{n}: {w}' for n, w in choice.skipped], 'pdfs': {k: a for k, (_p, a) in pdf_actions.items()},
                                'relink': {s.name: pdfs[s.file].as_posix() for s in layout_fig.slots}, 'unslotted_inputs': unslotted_files(folder, layout_fig),
                                'separate_laps_pbes_figures': separate_laps_pbes_figures if fig.key in (FIG4_KEY, FIGS8_KEY) else None,
+                               'fig5_export_type': fig5_export_type(fig5_config(figures_config_dict)) if fig.key == FIG5_KEY else None,
                                'summary_slot_file': next((s.file for s in layout_fig.slots if s.name in (FIG4_ALL_SUMMARY_SLOT, FIGS8_SUMMARY_SLOT, 'F4_laps_summary')), None)}
     if missing_s8_scatters:
         summary['input_warnings'] = list(summary['input_warnings']) + [f'S8 scatter panel missing, slot hidden: {stem}' for stem in missing_s8_scatters]
@@ -1707,6 +1864,8 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
         ## END for slot_name in FIGS8_SCATTER_SLOT_BY_PANEL.values()...
     elif fig.key == FIG2_KEY:
         layout_current = not fig2_layout_needs_update(query_document(client, master, fig2_layout_needles()))
+    elif fig.key == FIG5_KEY:
+        layout_current = not fig5_layout_needs_update(query_document(client, master, [SLOT_PREFIX]))
     if current and layout_current and all(a == 'existing' for _p, a in pdf_actions.values()):
         summary['result'] = 'up-to-date'
         return summary
@@ -1730,6 +1889,10 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
             layout_tmp = None
         elif fig.key == FIG2_KEY:
             summary['layout'] = apply_fig2_layout(client, tmp, layout_tmp)
+            os.replace(layout_tmp, tmp)
+            layout_tmp = None
+        elif fig.key == FIG5_KEY:
+            summary['layout'] = apply_fig5_layout(client, tmp, layout_tmp)
             os.replace(layout_tmp, tmp)
             layout_tmp = None
         inactive = ()
@@ -1939,6 +2102,7 @@ NOTEBOOK_FIGURE_KEYS: Dict[str, str] = {
     'Figure 2': 'fig2',
     'Figure 3': 'fig3',
     'Figure 4': 'fig4',
+    'Figure 5': 'fig5',
     'Figure S3': 'figS3',
     'Figure S4': 'figS4',
     'Figure S8': 'figS8',
@@ -1949,11 +2113,12 @@ def build_from_notebook(figure_names: Optional[Sequence[str]], *, date: str, out
                         figures_config_dict: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Relink testing-tree masters for notebook figure names and write embedded finals.
 
-    ``figure_names`` uses the notebook labels (``Figure 2``, ``Figure 3``, ``Figure 4``, ``Figure S8``, ...). ``None`` selects every mapped figure.
+    ``figure_names`` uses the notebook labels (``Figure 2``, ``Figure 3``, ``Figure 4``, ``Figure 5``, ``Figure S8``, ...). ``None`` selects every mapped figure.
     Names with no manifest entry (``Figure S9``) are skipped. Held figures are exported as they stand, without relinking.
     Finals go to ``figures/_final/<date>/`` unless ``out_dir`` is set. Dropbox inputs are copied into the testing tree first when ``sync`` is true.
     ``figures_config_dict`` is the same config passed to ``FigureS8.main_all_figs``. Figure 4 reads ``separate_laps_pbes_figures``; Figure S8 reads ``overlay_filter_panels``, ``summary_bar_primary``, and ``separate_laps_pbes_figures``.
-    Figure 2 and Figure 3 use the dated ``Fig2a``/``Fig2b`` and ``Fig3a``/``Fig3b``/``C_Data`` panels.
+    Figure 5 reads ``export_type`` (``by_session``, ``by_animal``, or ``across_all_animals``) from ``figures_config_dict['Figure 5']`` or a bare Figure 5 config dict.
+    Figure 2 and Figure 3 use the dated ``Fig2a``/``Fig2b`` and ``Fig3a``/``Fig3b``/``C_Data`` panels. Figure 5 places the mosaic and legends for the chosen export at native size.
     """
     names = list(NOTEBOOK_FIGURE_KEYS) if figure_names is None else list(figure_names)
     keys: List[str] = []

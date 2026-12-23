@@ -45,8 +45,8 @@ Every master, inputs folder and output path must resolve inside the chosen tree,
 
 | State | Meaning | Figures now |
 |---|---|---|
-| slotted | relinked by `update` / `build` | fig2, fig3, fig4, figS8 |
-| `hold = "<why>"` | slots defined, but a layout or content decision is pending; `build` verifies and exports the master as is, `migrate` still writes review copies | fig5, figS2, figS3, figS4 (reasons in the manifest) |
+| slotted | relinked by `update` / `build` | fig2, fig3, fig4, fig5, figS8 |
+| `hold = "<why>"` | slots defined, but a layout or content decision is pending; `build` verifies and exports the master as is, `migrate` still writes review copies | figS2, figS3, figS4 (reasons in the manifest) |
 | `static = true` | no generated panels; only verified and exported | fig1, figS1, figS6 (notes in the manifest) |
 
 ## Commands
@@ -96,9 +96,9 @@ linked_figures_build = build_from_notebook(enabled_figure_names, date=active_fig
 # linked_figures_build = build_from_notebook(..., out_dir=Path(r'E:/somewhere/finals'))
 ```
 
-`build_from_notebook` syncs Dropbox inputs into `./figures`, relinks the testing-tree masters for the mapped names (`Figure 2`→`fig2`, `Figure 3`→`fig3`, `Figure 4`→`fig4`, `Figure S3`→`figS3`, `Figure S4`→`figS4`, `Figure S8`→`figS8`), and writes finals to `figures/_final/<date>/` unless `out_dir` is set. `Figure S9` has no manifest entry and is skipped. Held figures are exported as they stand. Figure 2 places the notebook `Fig2a`/`Fig2b` panels and hides the restyled data/axis/title overlays; Figure 3 places `Fig3a`/`Fig3b`/`C_Data`.
+`build_from_notebook` syncs Dropbox inputs into `./figures`, relinks the testing-tree masters for the mapped names (`Figure 2`→`fig2`, `Figure 3`→`fig3`, `Figure 4`→`fig4`, `Figure 5`→`fig5`, `Figure S3`→`figS3`, `Figure S4`→`figS4`, `Figure S8`→`figS8`), and writes finals to `figures/_final/<date>/` unless `out_dir` is set. `Figure S9` has no manifest entry and is skipped. Held figures are exported as they stand. Figure 2 places the notebook `Fig2a`/`Fig2b` panels and hides the restyled data/axis/title overlays; Figure 3 places `Fig3a`/`Fig3b`/`C_Data`; Figure 5 places the mosaic and legends for `export_type` (`by_session`, `by_animal`, or `across_all_animals`; default `by_animal`) at native size.
 
-Pass the same `_figures_config_dict` used by `FigureS8.main_all_figs`. Figure 4 reads `separate_laps_pbes_figures`: `true` keeps the split Laps/PBEs 2-bar slots; `false` (the default, matching `main_all_figs`) places the combined `Figure 4_SummaryStats_all_perTimeBin` panel to the right of the scatters and widens the artboard. Figure S8 reads `overlay_filter_panels` for the S8a/S8b scatter slots and `summary_bar_primary` for slot `c` (for example `confident_long_like_share` uses `Figure S8_SummaryStats_all_perTimeBin`). CLI `build` / `update` / `verify` take `--separate-laps-pbes-figures` or `--no-separate-laps-pbes-figures` for Figure 4; Figure S8 uses the notebook config when `build_from_notebook` is given `figures_config_dict`.
+Pass the same `_figures_config_dict` used by `FigureS8.main_all_figs`. Figure 4 reads `separate_laps_pbes_figures`: `true` keeps the split Laps/PBEs 2-bar slots; `false` (the default, matching `main_all_figs`) places the combined `Figure 4_SummaryStats_all_perTimeBin` panel to the right of the scatters and widens the artboard. Figure S8 reads `overlay_filter_panels` for the S8a/S8b scatter slots and `summary_bar_primary` for slot `c` (for example `confident_long_like_share` uses `Figure S8_SummaryStats_all_perTimeBin`). Figure 5 reads `export_type` from `figures_config_dict` (either `figures_config_dict=_fig5_linked_figs_config` or `figures_config_dict={'Figure 5': _fig5_linked_figs_config}`): `by_animal` uses `Figure5_by_animal_soft_Pr_LongShort`, `across_all_animals` uses `Figure5_sum_across_animals_soft_Pr_LongShort`, and `by_session` uses `Figure5_by_session_soft_Pr_LongShort`. CLI `build` / `update` / `verify` take `--separate-laps-pbes-figures` or `--no-separate-laps-pbes-figures` for Figure 4; Figure S8 and Figure 5 use the notebook config when `build_from_notebook` is given `figures_config_dict`.
 
 `copy_dropbox_figures.py` options:
 - `--dates N|all`: how many dated folders to copy per figure.
