@@ -1058,7 +1058,7 @@ def verify_master(client: VectorCraftClient, path: Path, fig: FigureSpec, expect
         for node in named:
             inactive_ids.add(node.id)
             if effective_visible(node, q.nodes):
-                problems.append(f"'slot:{slot_name}' is visible but inactive for this Figure 4 layout")
+                problems.append(f"[{fig.key}] 'slot:{slot_name}' is visible but inactive for this layout")
         ## END for node in named...
     ## END for slot_name in inactive_slot_names...
     slot_ids |= inactive_ids
@@ -1349,10 +1349,11 @@ def fig4_layout_needs_update(query: DocQuery, separate_laps_pbes_figures: bool) 
     return False
 
 
-def apply_figs8_layout(client: VectorCraftClient, master: Path, dest: Path, *, figures_config_dict: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+def apply_figs8_layout(client: VectorCraftClient, master: Path, dest: Path, *, figures_config_dict: Optional[Mapping[str, Any]] = None,
+                      layout_fig: Optional[FigureSpec] = None) -> Dict[str, Any]:
     """Show the Figure S8 scatter slots named by overlay_filter_panels and hide the rest."""
     q = query_document(client, master, [SLOT_PREFIX])
-    inactive = set(figs8_inactive_slot_names(figures_config_dict))
+    inactive = set(figs8_inactive_slot_names(figures_config_dict, layout_fig=layout_fig))
     cmds: List[Any] = []
     for slot_name in FIGS8_SCATTER_SLOT_BY_PANEL.values():
         named = q.named(f'{SLOT_PREFIX}{slot_name}')
@@ -1530,7 +1531,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
             os.replace(layout_tmp, tmp)
             layout_tmp = None
         elif (fig.key == FIGS8_KEY) and figures_config_dict:
-            summary['layout'] = apply_figs8_layout(client, tmp, layout_tmp, figures_config_dict=figures_config_dict)
+            summary['layout'] = apply_figs8_layout(client, tmp, layout_tmp, figures_config_dict=figures_config_dict, layout_fig=layout_fig)
             os.replace(layout_tmp, tmp)
             layout_tmp = None
         inactive = ()
@@ -1644,6 +1645,34 @@ def _print_windows_folder_link(folder: Path) -> str:
     return uri
 
 
+def print_build_status(summary: Mapping[str, Any]) -> None:
+    """Print a notebook-visible success/failure summary for every figure in this build."""
+    figures = summary.get('figures') or {}
+    failed = list(summary.get('failed') or [])
+    sys.stdout.write('\n========== LINKED FIGURES BUILD ==========\n')
+    if failed:
+        sys.stdout.write(f'BUILD FAILED: {len(failed)} figure(s) were not written to the finals folder.\n')
+    else:
+        sys.stdout.write('BUILD OK: every requested figure was written to the finals folder.\n')
+    for key, result in figures.items():
+        published = result.get('published') or key
+        if result.get('ok') and result.get('final'):
+            sys.stdout.write(f'  OK    {key}: wrote {published}\n')
+            continue
+        sys.stdout.write(f'  FAIL  {key}: did NOT write {published}\n')
+        if result.get('error'):
+            sys.stdout.write(f'         error: {result["error"]}\n')
+        for problem in (result.get('verify') or {}).get('problems') or []:
+            sys.stdout.write(f'         problem: {problem}\n')
+        update = result.get('update') or {}
+        for warning in update.get('input_warnings') or []:
+            sys.stdout.write(f'         warning: {warning}\n')
+    ## END for key, result in figures.items()...
+    sys.stdout.write('==========================================\n')
+    if failed:
+        sys.stderr.write(f'LINKED FIGURES BUILD FAILED for: {", ".join(failed)}\n')
+
+
 def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSpec], *, date: Optional[str] = None, rebuild_pdfs: bool = False, settle_seconds: float = 0.0, out_date: Optional[str] = None, previews: bool = False, out_dir: Optional[Path] = None,
           separate_laps_pbes_figures: bool = False, figures_config_dict: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Update every non-static figure, verify all, and write each finished master to ``<final_dir>/<date>/``.
@@ -1665,6 +1694,9 @@ def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSp
             r['ok'] = bool(r['verify']['ok'])
         except Exception as e:  # report every figure, then fail
             r['ok'], r['error'] = False, f'{type(e).__name__}: {e}'
+            sys.stderr.write(f'LINKED FIGURES ERROR [{fig.key}]: {r["error"]}\n')
+        if not r['ok']:
+            sys.stderr.write(f'LINKED FIGURES FAILED [{fig.key}]: final PDF will not be written ({r.get("published")})\n')
         results[fig.key] = r
     ## END for fig in figs...
     dest.mkdir(parents=True, exist_ok=True)
@@ -1701,6 +1733,7 @@ def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSp
     log_dir.mkdir(parents=True, exist_ok=True)
     log_dir.joinpath('build.json').write_text(json.dumps(summary, indent=2, default=str), encoding='utf-8')
     summary['out_dir_uri'] = _print_windows_folder_link(dest)
+    print_build_status(summary)
     return summary
 
 
