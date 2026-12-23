@@ -119,7 +119,7 @@ from attrs import Factory, define, field
 from neuropy.core.user_annotations import UserAnnotationsManager
 from neuropy.utils.result_context import IdentifyingContext
 from pyphocorehelpers.assertion_helpers import Assert
-from pyphocorehelpers.Filesystem.path_helpers import build_cross_root_copydict, copy_movedict, find_first_extant_path, save_copydict_to_text_file, save_filelist_to_text_file
+from pyphocorehelpers.Filesystem.path_helpers import build_cross_root_copydict, copy_movedict, find_first_extant_path, format_copydict_paths, save_copydict_to_text_file, save_filelist_to_text_file
 from pyphoplacecellanalysis.General.Batch.pythonScriptTemplating import GreatlakesTurboToScratchHelpers
 from pyphoplacecellanalysis.General.Batch.runBatch import BackupMethods, ConcreteSessionFolder, get_file_path_if_file_exists
 from pyphoplacecellanalysis.General.Pipeline.NeuropyPipeline import build_decoding_time_bin_size_filename_suffix, parse_decoding_time_bin_size_str
@@ -469,17 +469,13 @@ class PostBatchCopyContext:
         return s.replace(' ', '').replace(',', '').replace('[', '').replace(']', '')
 
 
-    @staticmethod
-    def _print_copy_dict_summary(copy_dict, label: str) -> None:
+    @classmethod
+    def _print_copy_dict_summary(cls, copy_dict, label: str, show_roots_once: bool = False) -> None:
         n_items: int = len(copy_dict) if copy_dict is not None else 0
         print(f'{label}: {n_items} file(s)')
         if copy_dict is None:
             return
-        for src, dest in list(copy_dict.items())[:20]:
-            print(f'  {src}  ->  {dest}')
-        ## END for src, dest in list(copy_dict.items())[:20]...
-        if n_items > 20:
-            print(f'  ... ({n_items - 20} more)')
+        format_copydict_paths(copy_dict, show_roots_once=show_roots_once, print_output=True)
 
 
     @staticmethod
@@ -1022,7 +1018,7 @@ class PostBatchCopyContext:
         n_before_cutoff: int = len(planned_copydict)
         planned_copydict = self._filter_copydict_by_source_mtime_cutoff(planned_copydict, effective_min_mtime)
         print(f'scratch->turbo copydict: {len(planned_copydict)}/{n_before_cutoff} file(s) after min_source_mtime_cutoff filter')
-        self._print_copy_dict_summary(planned_copydict, 'scratch->turbo planned_copydict')
+        self._print_copy_dict_summary(planned_copydict, 'scratch->turbo planned_copydict', show_roots_once=True)
 
         if save_copydict_path is not None:
             if self.is_dryrun:
