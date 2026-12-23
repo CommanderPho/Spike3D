@@ -23,14 +23,26 @@ from attrs import define, field, Factory
 _t0: float = time.perf_counter()
 _timing_log: List[tuple] = []
 
+# Parse --debug_print before the first timing checkpoint so quiet generate stays quiet from import start.
+_early_debug_parser = argparse.ArgumentParser(add_help=False)
+_early_debug_parser.add_argument('--debug_print', action='store_true', help='Verbose generate/stage/submit logs. Default: quiet; prints the Chain status bash line plus ERROR/WARN.')
+_early_debug_args, _ = _early_debug_parser.parse_known_args()
+debug_print: bool = bool(_early_debug_args.debug_print)
+
+def _dprint(*args, **kwargs) -> None:
+    if debug_print:
+        print(*args, **kwargs)
+
 def _time_checkpoint(label: str) -> None:
     global _t0
     elapsed = time.perf_counter() - _t0
     _timing_log.append((label, elapsed))
-    print(f'[TIMING] {label}: {elapsed:.2f}s')
+    _dprint(f'[TIMING] {label}: {elapsed:.2f}s')
     _t0 = time.perf_counter()
 
 def _print_timing_summary() -> None:
+    if not debug_print:
+        return
     total = sum(e for _, e in _timing_log)
     print(f'\n[TIMING SUMMARY] total={total:.2f}s across {len(_timing_log)} checkpoints:')
     for label, elapsed in sorted(_timing_log, key=lambda x: -x[1]):
@@ -44,6 +56,7 @@ _early_cli_parser = argparse.ArgumentParser(add_help=False)
 _early_cli_parser.add_argument('--git-pull', action='store_true', help='Before imports: git pull NeuroPy/pyPhoCoreHelpers/pyPhoPlaceCellAnalysis/Spike3D under SPIKE3D_REPO_ROOT (or derived workenv parent).')
 _early_cli_parser.add_argument('--status', action='store_true', help='Before heavy imports: find newest matching submit_phase_chains_*.sh and run --status (Slurm).')
 _early_cli_parser.add_argument('--cancel', action='store_true', help='Before heavy imports: find newest matching submit_phase_chains_*.sh and run --cancel (Slurm).')
+_early_cli_parser.add_argument('--debug_print', action='store_true', help='Verbose generate/stage/submit logs. Default: quiet; prints the Chain status bash line plus ERROR/WARN.')
 _early_cli_parser.add_argument('--date', type=str, default=datetime.now().strftime('%Y-%m-%d'))
 _early_cli_parser.add_argument('--computer', type=str, default='GL', choices=['Apogee', 'GL', 'Lab', 'rMBP'])
 _early_cli_parser.add_argument('--tbin', type=str, default='0.025')
@@ -130,6 +143,8 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --compute
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-15 --shuffles 512
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-21 --shuffles 128 --phases 2
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --phases 012 ## clean run
+## Quiet generate (default): prints the Chain status bash line plus ERROR/WARN. Restore the previous verbose generate log:
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-23 --tbin 0.025 --phases 2 --shuffles 256 --debug_print
 
 ## Versioned session pickles (canonical stems stay in place; a later clean run can overwrite them while this snapshot is reused):
 ## After phases have finished and canonical loadedSessPickle + output/global_computation_results{suffix}{tbin}.pkl exist:
@@ -211,7 +226,7 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-22 --compute
 
 """
 
-# --date / --computer set BATCH_DATE_TO_USE; --tbin / --phases / --shuffles / --only / --override-set / --git-pull / --globus-transfer used later
+# --date / --computer set BATCH_DATE_TO_USE; --tbin / --phases / --shuffles / --only / --override-set / --git-pull / --globus-transfer / --debug_print used later
 # e.g. ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --computer Apogee
 _cli_parser = argparse.ArgumentParser(add_help=False)
 _cli_parser.add_argument('--date', type=str, default=datetime.now().strftime('%Y-%m-%d'), help='Batch day date YYYY-MM-DD used in BATCH_DATE_TO_USE. Default: today')
@@ -229,7 +244,9 @@ _cli_parser.add_argument('--globus-include-session-files', action='store_true', 
 _cli_parser.add_argument('--make-versioned-results', type=str, default=None, help='Copy each session canonical loadedSessPickle and global_computation_results pickle to {stem}_NAME.pkl, then exit. Does not overwrite canonical stems. Mutually exclusive with --use-versioned-results.')
 _cli_parser.add_argument('--use-versioned-results', type=str, default=None, help='Load and save session pickles as {stem}_NAME.pkl (the snapshot from --make-versioned-results) so a concurrent clean run can overwrite the canonical stems.')
 _cli_parser.add_argument('--print-all-versioned-results', action='store_true', help='Print every named session pickle snapshot for the included sessions (Turbo + scratch on GL when applicable), then exit. Does not stage, copy, or generate scripts.')
+_cli_parser.add_argument('--debug_print', action='store_true', help='Verbose generate/stage/submit logs (TIMING, scratch stage, destination summary, per-session sbatch). Default: quiet; prints the Chain status bash line plus ERROR/WARN.')
 _cli_args, _ = _cli_parser.parse_known_args()
+debug_print = bool(_cli_args.debug_print)
 _make_versioned_results_name: Optional[str] = _cli_args.make_versioned_results
 _use_versioned_results_name: Optional[str] = _cli_args.use_versioned_results
 _print_all_versioned_results: bool = bool(_cli_args.print_all_versioned_results)
@@ -246,22 +263,22 @@ if (_cli_args.only is not None) and (_cli_args.override_set is not None):
 _enable_globus_transfer: bool = bool(_cli_args.globus_transfer) or bool(_cli_args.globus_include_session_files)
 _globus_include_session_files: bool = bool(_cli_args.globus_include_session_files)
 if bool(_cli_args.globus_include_session_files) and (not bool(_cli_args.globus_transfer)):
-    print('cli --globus-include-session-files: auto-enabling --globus-transfer')
+    _dprint('cli --globus-include-session-files: auto-enabling --globus-transfer')
 
 BATCH_DAY_DATE: str = _cli_args.date
 BATCH_DATE_TO_USE = f'{BATCH_DAY_DATE}_{_cli_args.computer}' # used for filenames throught the notebook
 _batch_host_suffix: str = BATCH_DATE_TO_USE[len(BATCH_DAY_DATE):] if BATCH_DATE_TO_USE.startswith(BATCH_DAY_DATE) else f'_{BATCH_DATE_TO_USE}'
-print(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --git-pull={bool(_cli_args.git_pull)} --globus-transfer={_enable_globus_transfer} --globus-include-session-files={_globus_include_session_files} --make-versioned-results={_make_versioned_results_name!r} --use-versioned-results={_use_versioned_results_name!r} --print-all-versioned-results={_print_all_versioned_results} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
+_dprint(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --git-pull={bool(_cli_args.git_pull)} --globus-transfer={_enable_globus_transfer} --globus-include-session-files={_globus_include_session_files} --make-versioned-results={_make_versioned_results_name!r} --use-versioned-results={_use_versioned_results_name!r} --print-all-versioned-results={_print_all_versioned_results} --debug_print={debug_print} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
 
 # ==================================================================================================================== #
 # GL Turbo->Scratch workaround (set FORCE_SCRATCH_WRITES=False / comment out when Turbo is R/W again)                   #
 # ==================================================================================================================== #
 FORCE_SCRATCH_WRITES: bool = True  # set False when Turbo is writable again
 turbo_data_root, scratch_data_root, use_scratch_writes = GreatlakesTurboToScratchHelpers.detect_scratch_write_mode(force_scratch_writes=FORCE_SCRATCH_WRITES)
-print(f'FORCE_SCRATCH_WRITES: {FORCE_SCRATCH_WRITES}')
-print(f'turbo_data_root: {turbo_data_root}')
-print(f'scratch_data_root: {scratch_data_root}')
-print(f'use_scratch_writes: {use_scratch_writes}')
+_dprint(f'FORCE_SCRATCH_WRITES: {FORCE_SCRATCH_WRITES}')
+_dprint(f'turbo_data_root: {turbo_data_root}')
+_dprint(f'scratch_data_root: {scratch_data_root}')
+_dprint(f'use_scratch_writes: {use_scratch_writes}')
 
 # scripts_output_path = Path('/home/halechr/cloud/turbo/Data/Output/gen_scripts/').resolve() # Greatlakes
 # scripts_output_path = Path('output/gen_scripts/').resolve() # Apogee
@@ -287,13 +304,13 @@ else:
 
 assert scripts_output_path.exists(), f"scripts_output_path: {scripts_output_path} does not exist! Is the right computer's config commented out above?"
 # fullwidth_path_widget(scripts_output_path, file_name_label='Scripts Output Path:')
-print(f'scripts_output_path: {scripts_output_path}')
+_dprint(f'scripts_output_path: {scripts_output_path}')
 _time_checkpoint('paths:scripts_output_path')
 
 assert collected_outputs_path.exists()
-print(f'collected_outputs_path: {collected_outputs_path}')
+_dprint(f'collected_outputs_path: {collected_outputs_path}')
 if FORCE_SCRATCH_WRITES:
-    GreatlakesTurboToScratchHelpers.assert_output_paths_not_on_turbo(scripts_output_path, collected_outputs_path) # GL Turbo->Scratch workaround
+    GreatlakesTurboToScratchHelpers.assert_output_paths_not_on_turbo(scripts_output_path, collected_outputs_path, debug_print=debug_print) # GL Turbo->Scratch workaround
 _time_checkpoint('paths:collected_outputs_path')
 
 # %% [markdown]
@@ -556,12 +573,10 @@ custom_phase_extended_computations_include_includelist = None
 
 active_global_batch_result_filename=f'global_batch_result_{BATCH_DATE_TO_USE}.pkl'
 
-debug_print = True
-
 assert session_discovery_data_root.exists(), f"session_discovery_data_root: {session_discovery_data_root} does not exist! Is the right computer's config commented out above?"
 assert global_data_root_parent_path.exists(), f"global_data_root_parent_path: {global_data_root_parent_path} does not exist! Is the right computer's config commented out above?"
-print(f'session_discovery_data_root (Turbo / read root): {session_discovery_data_root}')
-print(f'global_data_root_parent_path (job write root): {global_data_root_parent_path}')
+_dprint(f'session_discovery_data_root (Turbo / read root): {session_discovery_data_root}')
+_dprint(f'global_data_root_parent_path (job write root): {global_data_root_parent_path}')
 good_session_concrete_folders = ConcreteSessionFolder.build_concrete_session_folders(session_discovery_data_root, included_session_contexts)
 if len(good_session_concrete_folders) == 0:
     print(f'WARN: discovered 0/{len(included_session_contexts)} sessions under session_discovery_data_root={session_discovery_data_root}; included_session_contexts={included_session_contexts}')
@@ -595,7 +610,7 @@ for _d in str(_cli_args.phases):
         raise ValueError(f'Unknown --phases digit {_d!r} in {_cli_args.phases!r}; expected only 0/1/2/3')
     phases_to_generate.append(_PHASE_DIGIT_MAP[_d])
 ## END for _d in str(_cli_args.phases)...
-print(f'cli --phases={_cli_args.phases!r} -> phases_to_generate={[p.value for p in phases_to_generate]}')
+_dprint(f'cli --phases={_cli_args.phases!r} -> phases_to_generate={[p.value for p in phases_to_generate]}')
 
 # Optional --only overlay: narrow this generate pass without editing the default phase completion dicts above.
 _only_key: Optional[str] = (str(_cli_args.only).strip() if _cli_args.only is not None else None) or None
@@ -621,19 +636,19 @@ if _only_key is not None:
                 'globus_transfer_registered_outputs_completion_function': globus_transfer_registered_outputs_completion_function,
             }
         ## END for _phase in phases_to_generate...
-        print(f'cli --only + --globus-transfer: appended globus_transfer_registered_outputs_completion_function last')
+        _dprint(f'cli --only + --globus-transfer: appended globus_transfer_registered_outputs_completion_function last')
     ## END if _enable_globus_transfer...
 
     custom_phase_extended_computations_include_includelist = list(_only_recipe['extended_computations_include_includelist'])
     extra_extended_computations_include_includelist = list(_only_recipe.get('extra_extended_computations_include_includelist', []))
-    print(f'cli --only={_only_key!r}: {_only_recipe["description"]}')
-    print(f'  completion_functions: {list(_recipe_completion_functions_dict.keys())}')
-    print(f'  custom_phase_extended_computations_include_includelist: {custom_phase_extended_computations_include_includelist}')
-    print(f'  should_freeze_pipeline_updates: {_only_recipe.get("should_freeze_pipeline_updates", False)}')
+    _dprint(f'cli --only={_only_key!r}: {_only_recipe["description"]}')
+    _dprint(f'  completion_functions: {list(_recipe_completion_functions_dict.keys())}')
+    _dprint(f'  custom_phase_extended_computations_include_includelist: {custom_phase_extended_computations_include_includelist}')
+    _dprint(f'  should_freeze_pipeline_updates: {_only_recipe.get("should_freeze_pipeline_updates", False)}')
     if 'force_recompute_override_computations_includelist' in _only_recipe:
-        print(f'  force_recompute_override_computations_includelist: {_only_recipe["force_recompute_override_computations_includelist"]}')
-    print(f'  slurm defaults (--only): time={_ONLY_MODE_SLURM_DEFAULTS["slurm_time"]!r} mem={_ONLY_MODE_SLURM_DEFAULTS["slurm_mem"]!r} largemem={_ONLY_MODE_SLURM_DEFAULTS["should_use_largemem"]}')
-    print(f'  note: local loadedSessPickle not rewritten; global -tbin pickle may update IF_CHANGED after prereq compute')
+        _dprint(f'  force_recompute_override_computations_includelist: {_only_recipe["force_recompute_override_computations_includelist"]}')
+    _dprint(f'  slurm defaults (--only): time={_ONLY_MODE_SLURM_DEFAULTS["slurm_time"]!r} mem={_ONLY_MODE_SLURM_DEFAULTS["slurm_mem"]!r} largemem={_ONLY_MODE_SLURM_DEFAULTS["should_use_largemem"]}')
+    _dprint(f'  note: local loadedSessPickle not rewritten; global -tbin pickle may update IF_CHANGED after prereq compute')
 ## END if _only_key is not None...
 
 # Optional --override-set overlay: sparse named generate bundle (omitted keys keep defaults; does not force final_run / 3h SLURM / compute-if-missing).
@@ -661,28 +676,28 @@ if _override_set_key is not None:
                     'globus_transfer_registered_outputs_completion_function': globus_transfer_registered_outputs_completion_function,
                 }
             ## END for _phase in phases_to_generate...
-            print(f'cli --override-set + --globus-transfer: appended globus_transfer_registered_outputs_completion_function last')
+            _dprint(f'cli --override-set + --globus-transfer: appended globus_transfer_registered_outputs_completion_function last')
         ## END if _enable_globus_transfer...
     ## END if 'completion_functions' in _override_set...
     if 'extended_computations_include_includelist' in _override_set:
         custom_phase_extended_computations_include_includelist = list(_override_set['extended_computations_include_includelist'])
     if 'extra_extended_computations_include_includelist' in _override_set:
         extra_extended_computations_include_includelist = list(_override_set['extra_extended_computations_include_includelist'])
-    print(f'cli --override-set={_override_set_key!r}: {_override_set.get("description", "")}')
+    _dprint(f'cli --override-set={_override_set_key!r}: {_override_set.get("description", "")}')
     if 'completion_functions' in _override_set:
-        print(f'  completion_functions: {list(_override_set["completion_functions"].keys())}')
+        _dprint(f'  completion_functions: {list(_override_set["completion_functions"].keys())}')
     if custom_phase_extended_computations_include_includelist is not None:
-        print(f'  custom_phase_extended_computations_include_includelist: {custom_phase_extended_computations_include_includelist}')
+        _dprint(f'  custom_phase_extended_computations_include_includelist: {custom_phase_extended_computations_include_includelist}')
     if 'should_freeze_pipeline_updates' in _override_set:
-        print(f'  should_freeze_pipeline_updates: {_override_set["should_freeze_pipeline_updates"]}')
+        _dprint(f'  should_freeze_pipeline_updates: {_override_set["should_freeze_pipeline_updates"]}')
     if 'force_recompute_override_computations_includelist' in _override_set:
-        print(f'  force_recompute_override_computations_includelist: {_override_set["force_recompute_override_computations_includelist"]}')
+        _dprint(f'  force_recompute_override_computations_includelist: {_override_set["force_recompute_override_computations_includelist"]}')
     _override_set_slurm_keys = [k for k in ('slurm_time', 'slurm_mem', 'should_use_largemem') if k in _override_set]
     if _override_set_slurm_keys:
-        print(f'  slurm overrides (--override-set): {_override_set_slurm_keys} -> { {k: _override_set[k] for k in _override_set_slurm_keys} }')
+        _dprint(f'  slurm overrides (--override-set): {_override_set_slurm_keys} -> { {k: _override_set[k] for k in _override_set_slurm_keys} }')
     else:
-        print(f'  slurm: keeping phase/template defaults (no --override-set slurm_* keys)')
-    print(f'  note: omitted keys keep generate defaults; local loadedSessPickle not rewritten on continued/final')
+        _dprint(f'  slurm: keeping phase/template defaults (no --override-set slurm_* keys)')
+    _dprint(f'  note: omitted keys keep generate defaults; local loadedSessPickle not rewritten on continued/final')
 ## END if _override_set_key is not None...
 
 # batch_execution_target: str = 'slurm'  # GL default; 'linux_standalone' for Lab bash
@@ -765,14 +780,14 @@ if _enable_globus_transfer:
         'enable_post_complete_globus_transfer': True,
         'globus_include_session_files': _globus_include_session_files,
     }
-    print(f'cli --globus-transfer: enable_post_complete_globus_transfer=True globus_include_session_files={_globus_include_session_files}')
+    _dprint(f'cli --globus-transfer: enable_post_complete_globus_transfer=True globus_include_session_files={_globus_include_session_files}')
 ## END if _enable_globus_transfer...
 
 # ==================================================================================================================== #
 # Common:                                                                                                              #
 # ==================================================================================================================== #
 num_shuffles: int = int(_cli_args.shuffles)
-print(f'cli --shuffles={_cli_args.shuffles!r} -> num_shuffles={num_shuffles}')
+_dprint(f'cli --shuffles={_cli_args.shuffles!r} -> num_shuffles={num_shuffles}')
 
 # Per-phase overlay on `custom_user_completion_function_override_kwargs_dict` (shallow-merged per completion function in the phase loop). Omitted phases keep the shared defaults.
 phase_custom_user_completion_function_override_kwargs_dict_dict: Dict = {
@@ -791,7 +806,7 @@ drop_previous_result_and_compute_fresh: bool = True
 
 # Decoding time-bin size from early CLI parse (`--tbin`; default 0.025)
 cli_tbin: Optional[float] = parse_decoding_time_bin_size_str(_cli_args.tbin)
-print(f'cli --tbin={_cli_args.tbin!r} -> cli_tbin={cli_tbin}')
+_dprint(f'cli --tbin={_cli_args.tbin!r} -> cli_tbin={cli_tbin}')
 
 laps_decoding_time_bin_size = cli_tbin
 ripple_decoding_time_bin_size = cli_tbin
@@ -800,7 +815,7 @@ if cli_tbin is not None:
     base_job_suffix = f"{base_job_suffix}_tbin_{_tbin_ms}ms"
 if _use_versioned_results_name:
     base_job_suffix = f"{base_job_suffix}_{_use_versioned_results_name}"
-    print(f'cli --use-versioned-results={_use_versioned_results_name!r} -> job_suffix token appended; load/save pickles use _{_use_versioned_results_name}')
+    _dprint(f'cli --use-versioned-results={_use_versioned_results_name!r} -> job_suffix token appended; load/save pickles use _{_use_versioned_results_name}')
 
 ## Global pickle/h5 only (local loadedSessPickle stays qclu/frate):
 decoding_time_bin_filename_suffix: str = build_decoding_time_bin_size_filename_suffix(laps_decoding_time_bin_size=laps_decoding_time_bin_size, ripple_decoding_time_bin_size=ripple_decoding_time_bin_size)
@@ -907,13 +922,13 @@ if _only_recipe is not None:
     if _recipe_completion_fn_override_kwargs:
         _fn_name_for_kwargs: str = _only_recipe['completion_fn_name']
         custom_user_completion_function_override_kwargs_dict[_fn_name_for_kwargs] = {**custom_user_completion_function_override_kwargs_dict.get(_fn_name_for_kwargs, {}), **_recipe_completion_fn_override_kwargs}
-        print(f'--only={_only_key!r} completion_fn_override_kwargs[{_fn_name_for_kwargs}]: {_recipe_completion_fn_override_kwargs}')
+        _dprint(f'--only={_only_key!r} completion_fn_override_kwargs[{_fn_name_for_kwargs}]: {_recipe_completion_fn_override_kwargs}')
     ## END if _recipe_completion_fn_override_kwargs...
     _recipe_completion_fn_override_kwargs_dict: Dict[str, Dict] = _only_recipe.get('completion_fn_override_kwargs_dict', None) or {}
     if _recipe_completion_fn_override_kwargs_dict:
         for _fn_name_for_kwargs, _fn_override_kwargs in _recipe_completion_fn_override_kwargs_dict.items():
             custom_user_completion_function_override_kwargs_dict[_fn_name_for_kwargs] = {**custom_user_completion_function_override_kwargs_dict.get(_fn_name_for_kwargs, {}), **dict(_fn_override_kwargs)}
-            print(f'--only={_only_key!r} completion_fn_override_kwargs_dict[{_fn_name_for_kwargs}]: {_fn_override_kwargs}')
+            _dprint(f'--only={_only_key!r} completion_fn_override_kwargs_dict[{_fn_name_for_kwargs}]: {_fn_override_kwargs}')
         ## END for _fn_name_for_kwargs, _fn_override_kwargs in _recipe_completion_fn_override_kwargs_dict.items()...
 
     ## END if _recipe_completion_fn_override_kwargs_dict...
@@ -925,7 +940,7 @@ if _only_recipe is not None:
                 _merged_comp_kwargs['laps_decoding_time_bin_size'] = laps_decoding_time_bin_size  # inject --tbin (recipe defined before cli_tbin parse)
             force_recompute_override_computation_kwargs_dict[_comp_name] = _merged_comp_kwargs
         ## END for _comp_name, _comp_kwargs in _recipe_force_recompute_computation_kwargs_dict.items()...
-        print(f'--only={_only_key!r} force_recompute_override_computation_kwargs_dict: {_recipe_force_recompute_computation_kwargs_dict}')
+        _dprint(f'--only={_only_key!r} force_recompute_override_computation_kwargs_dict: {_recipe_force_recompute_computation_kwargs_dict}')
     ## END if _recipe_force_recompute_computation_kwargs_dict...
 ## END if _only_recipe is not None...
 
@@ -935,7 +950,7 @@ if _override_set is not None:
     if _override_set_completion_fn_override_kwargs_dict:
         for _fn_name_for_kwargs, _fn_override_kwargs in _override_set_completion_fn_override_kwargs_dict.items():
             custom_user_completion_function_override_kwargs_dict[_fn_name_for_kwargs] = {**custom_user_completion_function_override_kwargs_dict.get(_fn_name_for_kwargs, {}), **dict(_fn_override_kwargs)}
-            print(f'--override-set={_override_set_key!r} completion_fn_override_kwargs_dict[{_fn_name_for_kwargs}]: {_fn_override_kwargs}')
+            _dprint(f'--override-set={_override_set_key!r} completion_fn_override_kwargs_dict[{_fn_name_for_kwargs}]: {_fn_override_kwargs}')
         ## END for _fn_name_for_kwargs, _fn_override_kwargs in _override_set_completion_fn_override_kwargs_dict.items()...
     ## END if _override_set_completion_fn_override_kwargs_dict...
     _override_set_force_recompute_computation_kwargs_dict: Dict = _override_set.get('force_recompute_override_computation_kwargs_dict', None) or {}
@@ -946,7 +961,7 @@ if _override_set is not None:
                 _merged_comp_kwargs['laps_decoding_time_bin_size'] = laps_decoding_time_bin_size  # inject --tbin (set defined before cli_tbin parse)
             force_recompute_override_computation_kwargs_dict[_comp_name] = _merged_comp_kwargs
         ## END for _comp_name, _comp_kwargs in _override_set_force_recompute_computation_kwargs_dict.items()...
-        print(f'--override-set={_override_set_key!r} force_recompute_override_computation_kwargs_dict: {_override_set_force_recompute_computation_kwargs_dict}')
+        _dprint(f'--override-set={_override_set_key!r} force_recompute_override_computation_kwargs_dict: {_override_set_force_recompute_computation_kwargs_dict}')
     ## END if _override_set_force_recompute_computation_kwargs_dict...
 ## END if _override_set is not None...
 
@@ -957,11 +972,11 @@ if _use_versioned_results_name:
         'enable_save_pipeline_pkl': False,
         'enable_save_global_computations_pkl': False,
     }
-    print(f'cli --use-versioned-results={_use_versioned_results_name!r}: save_custom_session_files will not rewrite canonical pickles')
+    _dprint(f'cli --use-versioned-results={_use_versioned_results_name!r}: save_custom_session_files will not rewrite canonical pickles')
 ## END if _use_versioned_results_name...
 
-print(f'base_job_suffix: "{base_job_suffix}"')
-print(f'phases_to_generate: {[p.name for p in phases_to_generate]}')
+_dprint(f'base_job_suffix: "{base_job_suffix}"')
+_dprint(f'phases_to_generate: {[p.name for p in phases_to_generate]}')
 
 # --status / --cancel normally exit in the early-cli block above (before heavy imports).
 # This late path is a fallback if early exit was skipped (should be unreachable when flags are set).
@@ -982,7 +997,7 @@ if bool(_cli_args.status) or bool(_cli_args.cancel):
 # ==================================================================================================================== #
 
 ## Build batch run scripts (Slurm or linux_standalone bash):
-_, _venv_activate_path, _vscode_python = resolve_spike3d_batch_venv_paths(batch_execution_target)
+_, _venv_activate_path, _vscode_python = resolve_spike3d_batch_venv_paths(batch_execution_target, print_resolution=debug_print)
 
 if _print_all_versioned_results:
     print(f'\n========== VERSIONED RESULTS (tbin={decoding_time_bin_filename_suffix!r}, pickle_suffix={override_custom_pickle_suffix!r}) ==========')
@@ -1004,7 +1019,7 @@ if _print_all_versioned_results:
 if use_scratch_writes:
     ## GL Turbo->Scratch workaround: copy from Turbo discovery root onto scratch; retarget job write root to scratch.
     _stage_versioned_results_name: str = _use_versioned_results_name or ''  # make-versioned snapshots the canonical stems after they are staged
-    good_session_concrete_folders, session_global_data_root_parent_paths, global_data_root_parent_path = GreatlakesTurboToScratchHelpers.stage_sessions_for_scratch_run(turbo_session_folders=good_session_concrete_folders, source_data_root=session_discovery_data_root, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, versioned_results_name=_stage_versioned_results_name, scratch_data_root=scratch_write_root, skip_if_dest_newer_or_equal=True)
+    good_session_concrete_folders, session_global_data_root_parent_paths, global_data_root_parent_path = GreatlakesTurboToScratchHelpers.stage_sessions_for_scratch_run(turbo_session_folders=good_session_concrete_folders, source_data_root=session_discovery_data_root, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, versioned_results_name=_stage_versioned_results_name, scratch_data_root=scratch_write_root, skip_if_dest_newer_or_equal=True, debug_print=debug_print)
     _time_checkpoint('paths: GreatlakesTurboToScratchHelpers.stage_sessions_for_scratch_run')
 
 if _make_versioned_results_name:
@@ -1035,7 +1050,7 @@ if _use_versioned_results_name:
         ## END for _missing_versioned_pickle in _missing_versioned_pickles...
 
         raise SystemExit(1)
-    print(f'cli --use-versioned-results={_use_versioned_results_name!r}: {len(good_session_concrete_folders)} session(s) have versioned local + global pickles')
+    _dprint(f'cli --use-versioned-results={_use_versioned_results_name!r}: {len(good_session_concrete_folders)} session(s) have versioned local + global pickles')
 ## END if _use_versioned_results_name...
 
 session_basedirs_dict: Dict[IdentifyingContext, Path] = {a_session_folder.context: a_session_folder.path for a_session_folder in good_session_concrete_folders}
@@ -1043,7 +1058,7 @@ effective_included_session_contexts = [c for c in included_session_contexts if c
 if len(effective_included_session_contexts) != len(included_session_contexts):
     print(f'WARN: generating for {len(effective_included_session_contexts)}/{len(included_session_contexts)} sessions with extant basedirs')
 
-print(f'[GENERATE] writing batch scripts under: {scripts_output_path}')
+_dprint(f'[GENERATE] writing batch scripts under: {scripts_output_path}')
 also_show_figure_script_outputs: bool = False
 
 max_parallel_executions = 1
@@ -1051,34 +1066,34 @@ phase_collections: Dict[str, BatchScriptsCollection] = {}
 phases_ordered_names: List[str] = []
 
 for active_phase in phases_to_generate:
-    print(f"\n{'='*80}\nGENERATING PHASE: {active_phase.name}\n{'='*80}")
+    _dprint(f"\n{'='*80}\nGENERATING PHASE: {active_phase.name}\n{'='*80}")
     custom_user_completion_functions_dict = phase_any_run_custom_user_completion_functions_dict_dict.get(active_phase, {})
     custom_user_completion_function_template_code, custom_user_completion_functions_dict = MAIN_get_template_string(BATCH_DATE_TO_USE=BATCH_DATE_TO_USE, collected_outputs_path=collected_outputs_path, override_custom_user_completion_functions_dict=custom_user_completion_functions_dict) # never None: None would install the mega set
-    print(f'completion_functions: {list(custom_user_completion_functions_dict.keys())}')
+    _dprint(f'completion_functions: {list(custom_user_completion_functions_dict.keys())}')
     _time_checkpoint(f'MAIN_get_template_string:{active_phase.name}')
     active_phase_dict = active_phase.get_run_configuration(custom_user_completion_function_template_code=custom_user_completion_function_template_code, extra_extended_computations_include_includelist=extra_extended_computations_include_includelist)
     if custom_phase_extended_computations_include_includelist is not None:
-        print(f'WARNING: custom_phase_extended_computations_include_includelist: {custom_phase_extended_computations_include_includelist} is provided so only these extended_computation_fns will be used (overwritting the phase defaults!).')
+        _dprint(f'WARNING: custom_phase_extended_computations_include_includelist: {custom_phase_extended_computations_include_includelist} is provided so only these extended_computation_fns will be used (overwritting the phase defaults!).')
         active_phase_dict['extended_computations_include_includelist'] = custom_phase_extended_computations_include_includelist
 
     if _only_key is not None:
         _only_recipe_for_phase: Dict = _ONLY_MODE_RECIPES[_only_key]
         if _only_recipe_for_phase.get('should_freeze_pipeline_updates', False):
             active_phase_dict['should_freeze_pipeline_updates'] = True  # template: should_compute=False + SavingOptions.NEVER for local AND global pickles
-            print(f'--only={_only_key!r}: forcing should_freeze_pipeline_updates=True (will not rewrite session or global computation pickles)')
+            _dprint(f'--only={_only_key!r}: forcing should_freeze_pipeline_updates=True (will not rewrite session or global computation pickles)')
         # Lighter SLURM envelope for single-export recipes (recipe keys override shared defaults when present):
         active_phase_dict.update({**_ONLY_MODE_SLURM_DEFAULTS, **{k: _only_recipe_for_phase[k] for k in ('slurm_time', 'slurm_mem', 'should_use_largemem') if k in _only_recipe_for_phase}})
-        print(f'--only={_only_key!r}: slurm_time={active_phase_dict["slurm_time"]!r} slurm_mem={active_phase_dict["slurm_mem"]!r} should_use_largemem={active_phase_dict["should_use_largemem"]}')
+        _dprint(f'--only={_only_key!r}: slurm_time={active_phase_dict["slurm_time"]!r} slurm_mem={active_phase_dict["slurm_mem"]!r} should_use_largemem={active_phase_dict["should_use_largemem"]}')
     ## END if _only_key is not None...
 
     if _override_set is not None:
         if _override_set.get('should_freeze_pipeline_updates', False):
             active_phase_dict['should_freeze_pipeline_updates'] = True  # template: should_compute=False + SavingOptions.NEVER for local AND global pickles
-            print(f'--override-set={_override_set_key!r}: forcing should_freeze_pipeline_updates=True (will not rewrite session or global computation pickles)')
+            _dprint(f'--override-set={_override_set_key!r}: forcing should_freeze_pipeline_updates=True (will not rewrite session or global computation pickles)')
         _override_set_slurm_kwargs: Dict = {k: _override_set[k] for k in ('slurm_time', 'slurm_mem', 'should_use_largemem') if k in _override_set}
         if _override_set_slurm_kwargs:
             active_phase_dict.update(_override_set_slurm_kwargs)
-            print(f'--override-set={_override_set_key!r}: slurm overrides={_override_set_slurm_kwargs}')
+            _dprint(f'--override-set={_override_set_key!r}: slurm overrides={_override_set_slurm_kwargs}')
         ## END if _override_set_slurm_kwargs...
     ## END if _override_set is not None...
 
@@ -1100,7 +1115,7 @@ for active_phase in phases_to_generate:
         _epoch_score_kwargs = dict(_phase_force_recompute_kwargs.get('epoch_score_shuffle_analysis', {}))
         _epoch_score_kwargs['drop_previous_result_and_compute_fresh'] = True ## discard previous shuffles and recompute on the compute (continued) run
         _phase_force_recompute_kwargs['epoch_score_shuffle_analysis'] = _epoch_score_kwargs
-        print(f'{active_phase.name}: epoch_score_shuffle_analysis drop_previous_result_and_compute_fresh=True (discard previous shuffles and recompute)')
+        _dprint(f'{active_phase.name}: epoch_score_shuffle_analysis drop_previous_result_and_compute_fresh=True (discard previous shuffles and recompute)')
     active_phase_dict['force_recompute_override_computation_kwargs_dict'] = _phase_force_recompute_kwargs
     active_phase_dict['override_parameters_flat_keypaths_dict'] = override_parameters_flat_keypaths_dict
     _phase_custom_user_completion_function_override_kwargs_dict = deepcopy(custom_user_completion_function_override_kwargs_dict)
@@ -1120,16 +1135,16 @@ for active_phase in phases_to_generate:
         # --only recipes may pin force_recompute (e.g. [] = compute-if-missing only; skip default tbin force-recompute intersection):
         if _only_key is not None and ('force_recompute_override_computations_includelist' in _ONLY_MODE_RECIPES[_only_key]):
             active_phase_dict['force_recompute_override_computations_includelist'] = list(_ONLY_MODE_RECIPES[_only_key]['force_recompute_override_computations_includelist'])
-            print(f'--only={_only_key!r}: force_recompute_override_computations_includelist={active_phase_dict["force_recompute_override_computations_includelist"]}')
+            _dprint(f'--only={_only_key!r}: force_recompute_override_computations_includelist={active_phase_dict["force_recompute_override_computations_includelist"]}')
         # --override-set may pin force_recompute (including a non-empty list); omit the key to keep the default tbin intersection:
         if _override_set is not None and ('force_recompute_override_computations_includelist' in _override_set):
             active_phase_dict['force_recompute_override_computations_includelist'] = list(_override_set['force_recompute_override_computations_includelist'])
-            print(f'--override-set={_override_set_key!r}: force_recompute_override_computations_includelist={active_phase_dict["force_recompute_override_computations_includelist"]}')
+            _dprint(f'--override-set={_override_set_key!r}: force_recompute_override_computations_includelist={active_phase_dict["force_recompute_override_computations_includelist"]}')
         if active_phase.value != ProcessingScriptPhases.continued_run.value:
             _force_names = active_phase_dict.get('force_recompute_override_computations_includelist', None)
             if (_force_names is not None) and ('epoch_score_shuffle_analysis' in _force_names):
                 active_phase_dict['force_recompute_override_computations_includelist'] = [a_name for a_name in _force_names if a_name != 'epoch_score_shuffle_analysis']
-                print(f'{active_phase.name}: epoch_score_shuffle_analysis kept from the continued_run global result (not force-recomputed)')
+                _dprint(f'{active_phase.name}: epoch_score_shuffle_analysis kept from the continued_run global result (not force-recomputed)')
         active_phase_dict['should_save_local_pipeline_pkl'] = False
         active_phase_dict['skip_save_on_initial_load'] = True
 
@@ -1143,10 +1158,10 @@ for active_phase in phases_to_generate:
                                    create_non_slurm_bash_scripts=(batch_execution_target == 'linux_standalone'),
                                    should_generate_run_scripts=(not active_phase.is_figure_phase), should_generate_figure_scripts=active_phase.is_figure_phase, should_generate_run_notebooks=(not active_phase.is_figure_phase), should_create_vscode_workspace=True,
     ))
-    print(f'job_suffix: "{current_job_suffix}"')
-    print(f'phase_custom_user_completion_function_override_kwargs: {_phase_kwarg_overrides}')
-    print(f"extended_computations_include_includelist: {active_phase_dict['extended_computations_include_includelist']}")
-    print(f"force_recompute_override_computations_includelist: {active_phase_dict.get('force_recompute_override_computations_includelist', [])}")
+    _dprint(f'job_suffix: "{current_job_suffix}"')
+    _dprint(f'phase_custom_user_completion_function_override_kwargs: {_phase_kwarg_overrides}')
+    _dprint(f"extended_computations_include_includelist: {active_phase_dict['extended_computations_include_includelist']}")
+    _dprint(f"force_recompute_override_computations_includelist: {active_phase_dict.get('force_recompute_override_computations_includelist', [])}")
 
     batch_scripts_collection: BatchScriptsCollection = generate_batch_single_session_scripts(global_data_root_parent_path, session_batch_basedirs=session_basedirs_dict, included_session_contexts=effective_included_session_contexts, session_global_data_root_parent_paths=session_global_data_root_parent_paths,
                                                                                             output_directory=scripts_output_path, use_separate_run_directories=True,
@@ -1157,6 +1172,7 @@ for active_phase in phases_to_generate:
                                                                                             venv_activate_path=_venv_activate_path,
                                                                                             vscode_default_interpreter_path=_vscode_python,
                                                                                             fail_on_exception=False, # 2025-08-27 - Default
+                                                                                            debug_print=debug_print,
                                                                                             **active_phase_dict
                                                                                         )
     phase_collections[active_phase.name] = batch_scripts_collection
@@ -1169,134 +1185,136 @@ for active_phase in phases_to_generate:
     output_non_slurm_bash_scripts = batch_scripts_collection.output_non_slurm_bash_scripts
     vscode_workspace_path = batch_scripts_collection.vscode_workspace_path
     if vscode_workspace_path is not None:
-        print(f"vscode_workspace_path:: {vscode_workspace_path}")
+        _dprint(f"vscode_workspace_path:: {vscode_workspace_path}")
 
     computation_script_paths = [x[0] for x in output_python_scripts if x[0] is not None]
     generate_figures_script_paths = [x[1] for x in output_python_scripts if (isinstance(x, (list, tuple)) and (x[1] is not None))]
     script_paths = generate_figures_script_paths if active_phase.is_figure_phase else computation_script_paths
-    print(f'generate_figures_script_paths: {generate_figures_script_paths}')
+    _dprint(f'generate_figures_script_paths: {generate_figures_script_paths}')
     if output_jupyter_notebooks:
-        print('Generated jupyter notebooks:')
+        _dprint('Generated jupyter notebooks:')
         for a_notebook_path in output_jupyter_notebooks:
-            print(f'  {a_notebook_path}')
+            _dprint(f'  {a_notebook_path}')
         ## END for a_notebook_path in output_jupyter_notebooks...
 
     if (platform.system() == 'Windows'):
         powershell_script_path = build_windows_powershell_run_script(script_paths, max_concurrent_jobs=max_parallel_executions, script_name=f'run_scripts_{active_phase.name}')
-        print(f"powershell_script_path ({active_phase.name}): '{powershell_script_path}'\n")
+        _dprint(f"powershell_script_path ({active_phase.name}): '{powershell_script_path}'\n")
         if not active_phase.is_figure_phase:
             win_run_start_scripts: str = "\n".join([f"& '{_vscode_python}' '{p}'" for p in script_paths])
-            print(f"{active_phase.name} - RunMain (Windows, per session):")
-            print(win_run_start_scripts)
-            print(f"\nAll sessions this phase:\npowershell -File '{powershell_script_path}'")
-            print(f'\n\n')
+            _dprint(f"{active_phase.name} - RunMain (Windows, per session):")
+            _dprint(win_run_start_scripts)
+            _dprint(f"\nAll sessions this phase:\npowershell -File '{powershell_script_path}'")
+            _dprint(f'\n\n')
         if also_show_figure_script_outputs or active_phase_dict.get('should_perform_figure_generation_to_file', False):
             powershell_figures_script_path = build_windows_powershell_run_script(generate_figures_script_paths, max_concurrent_jobs=1, script_name=f'run_figure_scripts_{active_phase.name}')
-            print(f"powershell_figures_script_path: '{powershell_figures_script_path}'\n")
+            _dprint(f"powershell_figures_script_path: '{powershell_figures_script_path}'\n")
             win_figs_start_scripts: str = "\n".join([f"& '{_vscode_python}' '{p}'" for p in generate_figures_script_paths])
             if len(win_figs_start_scripts) > 0:
-                print(f"{active_phase.name} - Figures (Windows, per session):")
-                print(win_figs_start_scripts)
-                print(f'\n\n')
+                _dprint(f"{active_phase.name} - Figures (Windows, per session):")
+                _dprint(win_figs_start_scripts)
+                _dprint(f'\n\n')
 
     if (platform.system() != 'Windows'):
         if batch_execution_target == 'linux_standalone':
             bash_run_start_scripts: str = "\n".join([f"bash '{bash_script}'" for bash_script in output_non_slurm_bash_scripts.get('run', [])])
             bash_figs_start_scripts: str = "\n".join([f"bash '{bash_script}'" for bash_script in output_non_slurm_bash_scripts.get('figs', [])])
             if not active_phase.is_figure_phase:
-                print(f"{active_phase.name} - RunMain (flat fallback, sequential bash):")
-                print(bash_run_start_scripts)
-                print(f'\n\n')
+                _dprint(f"{active_phase.name} - RunMain (flat fallback, sequential bash):")
+                _dprint(bash_run_start_scripts)
+                _dprint(f'\n\n')
             if (active_phase.is_figure_phase or also_show_figure_script_outputs) and (len(bash_figs_start_scripts) > 0):
-                print(f"{active_phase.name} - Figures:")
-                print(bash_figs_start_scripts)
-                print(f'\n\n')
+                _dprint(f"{active_phase.name} - Figures:")
+                _dprint(bash_figs_start_scripts)
+                _dprint(f'\n\n')
         else:
             sbatch_run_start_slurm_scripts: str = "\n".join([f"sbatch '{slurm_script}'" for slurm_script in output_slurm_scripts.get('run', [])])
             sbatch_figs_start_slurm_scripts: str = "\n".join([f"sbatch '{slurm_script}'" for slurm_script in output_slurm_scripts.get('figs', [])])
             if not active_phase.is_figure_phase:
-                print(f"{active_phase.name} - RunMain (flat fallback, no afterok):")
-                print(sbatch_run_start_slurm_scripts)
-                print(f'\n\n')
+                _dprint(f"{active_phase.name} - RunMain (flat fallback, no afterok):")
+                _dprint(sbatch_run_start_slurm_scripts)
+                _dprint(f'\n\n')
             if (active_phase.is_figure_phase or also_show_figure_script_outputs) and (len(sbatch_figs_start_slurm_scripts) > 0):
-                print(f"{active_phase.name} - Figures:")
-                print(sbatch_figs_start_slurm_scripts)
-                print(f'\n\n')
+                _dprint(f"{active_phase.name} - Figures:")
+                _dprint(sbatch_figs_start_slurm_scripts)
+                _dprint(f'\n\n')
 ## END for active_phase in phases_to_generate...
 
-print('\n========== DESTINATION SUMMARY ==========')
-print(f'scripts_output_path: {scripts_output_path}')
-print(f'collected_outputs_path: {collected_outputs_path}')
-print(f'global_data_root_parent_path: {global_data_root_parent_path}')
-print(f'override_custom_pickle_suffix: {override_custom_pickle_suffix}')
-print(f'decoding_time_bin_filename_suffix: {decoding_time_bin_filename_suffix}')
-print(f'versioned_results_name: {_use_versioned_results_name!r}')
+_dprint('\n========== DESTINATION SUMMARY ==========')
+_dprint(f'scripts_output_path: {scripts_output_path}')
+_dprint(f'collected_outputs_path: {collected_outputs_path}')
+_dprint(f'global_data_root_parent_path: {global_data_root_parent_path}')
+_dprint(f'override_custom_pickle_suffix: {override_custom_pickle_suffix}')
+_dprint(f'decoding_time_bin_filename_suffix: {decoding_time_bin_filename_suffix}')
+_dprint(f'versioned_results_name: {_use_versioned_results_name!r}')
 
 _has_clean_run = any(p.value == ProcessingScriptPhases.clean_run.value for p in phases_to_generate)
 if _has_clean_run:
-    print('Per-session destinations (clean_run writes loadedSessPickle; later phases write output/global_computation_results{suffix}{tbin}.pkl):')
+    _dprint('Per-session destinations (clean_run writes loadedSessPickle; later phases write output/global_computation_results{suffix}{tbin}.pkl):')
 else:
-    print('Per-session destinations (local pickle is load-only; global pickle is written):')
+    _dprint('Per-session destinations (local pickle is load-only; global pickle is written):')
 for a_session_folder in good_session_concrete_folders:
     a_basedir = a_session_folder.path
     local_pickle_path, global_pickle_path = BatchResultVersionHelpers.pickle_paths(session_basedir=a_basedir, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, version_name=_use_versioned_results_name or '')
-    print(f'  {a_session_folder.context}')
-    print(f'    basedir:        {a_basedir}')
-    print(f'    load pickle:    {local_pickle_path}')
-    print(f'    write global:   {global_pickle_path}')
-    print(f'    collected_outputs: {collected_outputs_path}')
+    _dprint(f'  {a_session_folder.context}')
+    _dprint(f'    basedir:        {a_basedir}')
+    _dprint(f'    load pickle:    {local_pickle_path}')
+    _dprint(f'    write global:   {global_pickle_path}')
+    _dprint(f'    collected_outputs: {collected_outputs_path}')
 ## END for a_session_folder in good_session_concrete_folders...
 
-print('========================================\n')
+_dprint('========================================\n')
 
 # Per-session phase chains (primary submit path). Slurm: afterok; Lab: sequential bash one session at a time; Windows: sequential python.exe per session.
 CHAIN_SUBMIT_STAMP: str = f'{get_now_rounded_time_str(rounded_minutes=5, time_separator="-")}{_batch_host_suffix}{base_job_suffix}' # e.g. submit_phase_chains_2026-10-28_02-30PM_GL_withNormalComputedReplays-qclu_1246789-frateThresh_2.0_tbin_60ms.sh
-print(f'CHAIN_SUBMIT_STAMP: {CHAIN_SUBMIT_STAMP}')
+_dprint(f'CHAIN_SUBMIT_STAMP: {CHAIN_SUBMIT_STAMP}')
 if (platform.system() != 'Windows') and (len(phase_collections) > 0):
     _phase_chain_backend: str = 'bash' if batch_execution_target == 'linux_standalone' else 'slurm'
     _script_collection_key: str = _phase_chain_backend
     session_phase_scripts = build_session_phase_script_map(phase_collections, script_kind='run', script_collection_key=_script_collection_key)  # figure_run -> figs
     chained_submit_path = scripts_output_path / f'submit_phase_chains_{CHAIN_SUBMIT_STAMP}.sh'
     chained_manifest_path = scripts_output_path / f'submit_phase_chains_{CHAIN_SUBMIT_STAMP}.json'
-    write_chained_submit_script(session_phase_scripts, out_path=chained_submit_path, phases_ordered=phases_ordered_names, manifest_path=chained_manifest_path, batch_date_to_use=BATCH_DATE_TO_USE, phase_chain_backend=_phase_chain_backend)
+    write_chained_submit_script(session_phase_scripts, out_path=chained_submit_path, phases_ordered=phases_ordered_names, manifest_path=chained_manifest_path, batch_date_to_use=BATCH_DATE_TO_USE, phase_chain_backend=_phase_chain_backend, debug_print=debug_print)
     retry_dir = scripts_output_path / f'retry_phase_chains_{CHAIN_SUBMIT_STAMP}'
     for _start_phase in phases_ordered_names[1:]:
-        write_all_retry_from_phase_scripts(chained_manifest_path, start_phase=_start_phase, out_dir=retry_dir, phases_ordered=phases_ordered_names)
+        write_all_retry_from_phase_scripts(chained_manifest_path, start_phase=_start_phase, out_dir=retry_dir, phases_ordered=phases_ordered_names, debug_print=debug_print)
     ## END for _start_phase in phases_ordered_names[1:]...
-    print(f"\nChained submit (primary, {_phase_chain_backend}): bash '{chained_submit_path}'")
+    _dprint(f"\nChained submit (primary, {_phase_chain_backend}): bash '{chained_submit_path}'")
     if _phase_chain_backend == 'slurm':
-        print(f"Cancel remaining jobs: bash '{chained_submit_path}' --cancel")
-        print(f"Chain status: bash '{chained_submit_path}' --status")
-    print(f"Retry scripts dir: '{retry_dir}'")
-    print_chain_status_hint(execution_backend=_phase_chain_backend)
+        _dprint(f"Cancel remaining jobs: bash '{chained_submit_path}' --cancel")
+        _dprint(f"Chain status: bash '{chained_submit_path}' --status")
+    _dprint(f"Retry scripts dir: '{retry_dir}'")
+    print_chain_status_hint(execution_backend=_phase_chain_backend, debug_print=debug_print)
     _chained_submit_shell_cmd = f"bash '{chained_submit_path}'"
-    try_copy_to_clipboard(_chained_submit_shell_cmd, label='chained_submit')
+    try_copy_to_clipboard(_chained_submit_shell_cmd, label='chained_submit', debug_print=debug_print)
     _time_checkpoint('copy_to_clipboard:chained_submit')
-    try_execute_shell_command(_chained_submit_shell_cmd, label='chained_submit')
+    try_execute_shell_command(_chained_submit_shell_cmd, label='chained_submit', debug_print=debug_print)
     _time_checkpoint('try_execute:chained_submit')
+    if (not debug_print) and (_phase_chain_backend == 'slurm'):
+        print(f"Chain status: bash '{chained_submit_path}' --status")
 elif (platform.system() == 'Windows') and (len(phase_collections) > 0):
     _phase_chain_backend: str = 'powershell'
     session_phase_scripts = build_session_phase_script_map(phase_collections, script_kind='run', script_collection_key='python')  # figure_run -> figs
     chained_submit_path = scripts_output_path / f'submit_phase_chains_{CHAIN_SUBMIT_STAMP}.ps1'
     chained_manifest_path = scripts_output_path / f'submit_phase_chains_{CHAIN_SUBMIT_STAMP}.json'
-    write_chained_submit_script(session_phase_scripts, out_path=chained_submit_path, phases_ordered=phases_ordered_names, manifest_path=chained_manifest_path, batch_date_to_use=BATCH_DATE_TO_USE, phase_chain_backend=_phase_chain_backend, python_executable=_vscode_python)
+    write_chained_submit_script(session_phase_scripts, out_path=chained_submit_path, phases_ordered=phases_ordered_names, manifest_path=chained_manifest_path, batch_date_to_use=BATCH_DATE_TO_USE, phase_chain_backend=_phase_chain_backend, python_executable=_vscode_python, debug_print=debug_print)
     retry_dir = scripts_output_path / f'retry_phase_chains_{CHAIN_SUBMIT_STAMP}'
     for _start_phase in phases_ordered_names[1:]:
-        write_all_retry_from_phase_scripts(chained_manifest_path, start_phase=_start_phase, out_dir=retry_dir, phases_ordered=phases_ordered_names)
+        write_all_retry_from_phase_scripts(chained_manifest_path, start_phase=_start_phase, out_dir=retry_dir, phases_ordered=phases_ordered_names, debug_print=debug_print)
     ## END for _start_phase in phases_ordered_names[1:]...
-    print(f"\nChained submit (primary, powershell): powershell -File '{chained_submit_path}'")
-    print('\nPer-session phase chains (run in order; skip remaining phases on failure):')
+    _dprint(f"\nChained submit (primary, powershell): powershell -File '{chained_submit_path}'")
+    _dprint('\nPer-session phase chains (run in order; skip remaining phases on failure):')
     for session_key, phase_paths in session_phase_scripts.items():
-        print(f"# === {session_key} ===")
+        _dprint(f"# === {session_key} ===")
         for phase_name in phases_ordered_names:
             if phase_name in phase_paths:
-                print(f"& '{_vscode_python}' '{phase_paths[phase_name]}'")
+                _dprint(f"& '{_vscode_python}' '{phase_paths[phase_name]}'")
         ## END for phase_name in phases_ordered_names...
-        print('')
+        _dprint('')
     ## END for session_key, phase_paths in session_phase_scripts.items()...
-    print(f"Retry scripts dir: '{retry_dir}'")
-    print_chain_status_hint(execution_backend=_phase_chain_backend)
-    try_copy_to_clipboard(f"powershell -File '{chained_submit_path}'", label='chained_submit')
+    _dprint(f"Retry scripts dir: '{retry_dir}'")
+    print_chain_status_hint(execution_backend=_phase_chain_backend, debug_print=debug_print)
+    try_copy_to_clipboard(f"powershell -File '{chained_submit_path}'", label='chained_submit', debug_print=debug_print)
     _time_checkpoint('copy_to_clipboard:chained_submit')
 
 _print_timing_summary()
