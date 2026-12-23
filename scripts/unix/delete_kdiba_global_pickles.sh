@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Delete kdiba session global pickles on scratch + Turbo.
+# Delete kdiba session global pickles and other stale decoder/shuffle caches on scratch + Turbo.
+# Leaves loadedSessPickle* and recomputed_inst_fr_comps* (spike-rate caches, not decoder-floor products).
 # Dry run by default. To actually delete: bash delete_kdiba_global_pickles.sh --execute
 set -euo pipefail
 
@@ -54,6 +55,26 @@ delete_path() {
   fi
 }
 
+session_key_from_rel() {
+  local rel="$1"
+  local rest="${rel#KDIBA/}"
+  printf 'kdiba_%s\n' "${rest//\//_}"
+}
+
+delete_globs() {
+  local p
+  local -A seen=()
+  shopt -s nullglob
+  for p in "$@"; do
+    if [[ -n "${seen[$p]:-}" ]]; then
+      continue
+    fi
+    seen[$p]=1
+    delete_path "$p"
+  done
+  shopt -u nullglob
+}
+
 echo "DRY_RUN=$DRY_RUN"
 for root in "${ROOTS[@]}"; do
   echo "===== $root ====="
@@ -66,18 +87,39 @@ for root in "${ROOTS[@]}"; do
     out_dir="$root/$rel/output"
     if [[ ! -d "$out_dir" ]]; then
       echo "no output dir: $out_dir"
-      continue
+    else
+      delete_globs \
+        "$out_dir"/global_computation_results*.pkl \
+        "$out_dir"/global_computation_results*.pkltmp \
+        "$out_dir"/*global_computation_results*.pkltmp \
+        "$out_dir"/global_computation_results*_split \
+        "$out_dir"/pipeline_*.h5 \
+        "$out_dir"/pipeline_*.pkl \
+        "$out_dir"/pipeline_results*.h5 \
+        "$out_dir"/pipeline_results*.pkl \
+        "$out_dir"/*shuffle* \
+        "$out_dir"/*shuf* \
+        "$out_dir"/*wcorr* \
+        "$out_dir"/*decoded* \
+        "$out_dir"/*DecodingResults* \
+        "$out_dir"/*EpochComputations* \
+        "$out_dir"/*fully_generic_result*
     fi
-
-    shopt -s nullglob
-    for p in "$out_dir"/global_computation_results*.pkl \
-             "$out_dir"/global_computation_results*.pkltmp \
-             "$out_dir"/*global_computation_results*.pkltmp \
-             "$out_dir"/global_computation_results*_split; do
-      delete_path "$p"
-    done
-    shopt -u nullglob
   done
+
+  collected_dir="$root/Output/collected_outputs"
+  if [[ ! -d "$collected_dir" ]]; then
+    echo "no collected_outputs dir: $collected_dir"
+  else
+    echo "----- collected_outputs: $collected_dir -----"
+    for rel in "${SESSIONS[@]}"; do
+      session_key="$(session_key_from_rel "$rel")"
+      delete_globs \
+        "$collected_dir"/*"${session_key}"* \
+        "$collected_dir"/figures/*"${session_key}"* \
+        "$collected_dir"/*/*"${session_key}"*
+    done
+  fi
 done
 
 echo "found=$n_found deleted=$n_deleted dry_run=$DRY_RUN"
