@@ -111,6 +111,14 @@ FIG4_ALL_PRIMARY_STEMS: Tuple[str, ...] = (
     'Figure 4_SummaryStats_all_perTimeBin_series_legend', 'Figure 4_SummaryStats_extreme_all_perTimeBin',
     'Figure 4_SummaryStats_mean_P_Short_all_perTimeBin',
 )
+FIGS8_KEY: str = 'figS8'
+FIGS8_SCATTER_SLOT_BY_PANEL: Dict[str, str] = {'S8a': 'a', 'S8b': 'b'}
+FIGS8_SUMMARY_SLOT: str = 'c'
+FIGS8_KNOWN_SUMMARY_STEMS: Tuple[str, ...] = (
+    'Figure S8_SummaryStats_PBEs_perTimeBin-PBEs', 'Figure S8_SummaryStats_PBEs_perTimeBin',
+    'Figure S8_SummaryStats_all_perTimeBin', 'Figure S8_SummaryStats_track_identity_all_perTimeBin',
+    'Figure S8_SummaryStats_Laps_perTimeBin',
+)
 
 
 # ==================================================================================================================== #
@@ -157,14 +165,48 @@ class FigureSpec:
         return (self.published or self.master).name
 
 
-def resolve_separate_laps_pbes_figures(figures_config_dict: Optional[Mapping[str, Any]] = None, *, default: bool = False) -> bool:
-    """Read Figure 4 ``separate_laps_pbes_figures`` the same way ``FigureS8.main_all_figs`` does."""
+def figure_config(figures_config_dict: Optional[Mapping[str, Any]], figure_name: str) -> Dict[str, Any]:
     if not figures_config_dict:
+        return {}
+    return dict(figures_config_dict.get(figure_name) or {})
+
+
+def resolve_separate_laps_pbes_figures(figures_config_dict: Optional[Mapping[str, Any]] = None, *, figure_name: str = 'Figure 4', default: bool = False) -> bool:
+    """Read ``separate_laps_pbes_figures`` the same way ``FigureS8.main_all_figs`` does."""
+    cfg = figure_config(figures_config_dict, figure_name)
+    if 'separate_laps_pbes_figures' not in cfg:
         return bool(default)
-    fig4_cfg = figures_config_dict.get('Figure 4') or {}
-    if 'separate_laps_pbes_figures' not in fig4_cfg:
-        return bool(default)
-    return bool(fig4_cfg['separate_laps_pbes_figures'])
+    return bool(cfg['separate_laps_pbes_figures'])
+
+
+def figs8_summary_stem(cfg: Mapping[str, Any]) -> str:
+    """Primary Figure S8 summary stem written by ``main_all_figs`` for this config."""
+    primary = str(cfg.get('summary_bar_primary') or 'extreme_occupancy').strip() or 'extreme_occupancy'
+    separate = bool(cfg['separate_laps_pbes_figures']) if ('separate_laps_pbes_figures' in cfg) else False
+    epoch_kinds = tuple(cfg.get('enabled_epoch_kinds') or ('PBEs',))
+    pbes_only = ('PBEs' in epoch_kinds) and ('Laps' not in epoch_kinds)
+    if primary == 'track_identity':
+        return 'Figure S8_SummaryStats_track_identity_PBEs_perTimeBin' if separate else 'Figure S8_SummaryStats_track_identity_all_perTimeBin'
+    if primary == 'confident_long_like_share':
+        return 'Figure S8_SummaryStats_PBEs_perTimeBin' if separate else 'Figure S8_SummaryStats_all_perTimeBin'
+    if separate:
+        return 'Figure S8_SummaryStats_PBEs_perTimeBin'
+    if pbes_only:
+        return 'Figure S8_SummaryStats_PBEs_perTimeBin-PBEs'
+    return 'Figure S8_SummaryStats_all_perTimeBin'
+
+
+def figs8_active_scatter_slots(cfg: Mapping[str, Any]) -> Tuple[str, ...]:
+    panels = cfg.get('overlay_filter_panels')
+    if not panels:
+        return ('a', 'b')
+    active = []
+    for panel_id, _pred in panels:
+        slot_name = FIGS8_SCATTER_SLOT_BY_PANEL.get(str(panel_id))
+        if slot_name and slot_name not in active:
+            active.append(slot_name)
+    ## END for panel_id, _pred in panels...
+    return tuple(active) if active else ('a', 'b')
 
 
 def figure_for_fig4_layout(fig: FigureSpec, separate_laps_pbes_figures: bool = False) -> FigureSpec:
@@ -180,6 +222,71 @@ def figure_for_fig4_layout(fig: FigureSpec, separate_laps_pbes_figures: bool = F
 
 def fig4_inactive_slot_names(separate_laps_pbes_figures: bool = False) -> Tuple[str, ...]:
     return (FIG4_ALL_SUMMARY_SLOT,) if separate_laps_pbes_figures else FIG4_SPLIT_SUMMARY_SLOTS
+
+
+def figure_for_figs8_layout(fig: FigureSpec, figures_config_dict: Optional[Mapping[str, Any]] = None) -> FigureSpec:
+    """Return ``fig`` unchanged, or a figS8 copy whose scatter slots and summary stem match the notebook config."""
+    if (fig.key != FIGS8_KEY) or (not figures_config_dict) or ('Figure S8' not in figures_config_dict):
+        return fig
+    cfg = figure_config(figures_config_dict, 'Figure S8')
+    active_scatter = set(figs8_active_scatter_slots(cfg))
+    summary_stem = figs8_summary_stem(cfg)
+    slots = []
+    for slot in fig.slots:
+        if slot.name in FIGS8_SCATTER_SLOT_BY_PANEL.values() and slot.name not in active_scatter:
+            continue
+        if slot.name == FIGS8_SUMMARY_SLOT:
+            slots.append(replace(slot, file=summary_stem))
+        else:
+            slots.append(slot)
+    ## END for slot in fig.slots...
+    extra_ignore = [stem for stem in FIGS8_KNOWN_SUMMARY_STEMS if stem != summary_stem]
+    extra_ignore.extend([f'{stem}_animal_legend' for stem in FIGS8_KNOWN_SUMMARY_STEMS] + [f'{stem}_series_legend' for stem in FIGS8_KNOWN_SUMMARY_STEMS])
+    ignore_files = tuple(dict.fromkeys(list(fig.ignore_files) + extra_ignore))
+    return replace(fig, slots=tuple(slots), ignore_files=ignore_files)
+
+
+def figs8_inactive_slot_names(figures_config_dict: Optional[Mapping[str, Any]] = None, layout_fig: Optional[FigureSpec] = None) -> Tuple[str, ...]:
+    if layout_fig is not None:
+        active = {s.name for s in layout_fig.slots}
+        return tuple(slot_name for slot_name in FIGS8_SCATTER_SLOT_BY_PANEL.values() if slot_name not in active)
+    if (not figures_config_dict) or ('Figure S8' not in figures_config_dict):
+        return ()
+    active = set(figs8_active_scatter_slots(figure_config(figures_config_dict, 'Figure S8')))
+    return tuple(slot_name for slot_name in FIGS8_SCATTER_SLOT_BY_PANEL.values() if slot_name not in active)
+
+
+def drop_missing_figs8_scatter_slots(fig: FigureSpec, folder: Path) -> Tuple[FigureSpec, List[str]]:
+    """Drop S8 scatter slots whose exported panel file is absent, matching main_all_figs optional-overlay skips."""
+    if fig.key != FIGS8_KEY:
+        return fig, []
+    kept = []
+    missing = []
+    for slot in fig.slots:
+        if (slot.name in FIGS8_SCATTER_SLOT_BY_PANEL.values()) and (panel_source(folder, slot.file) is None):
+            missing.append(slot.file)
+            continue
+        kept.append(slot)
+    ## END for slot in fig.slots...
+    if not missing:
+        return fig, []
+    return replace(fig, slots=tuple(kept)), missing
+
+
+def layout_figure(fig: FigureSpec, *, figures_config_dict: Optional[Mapping[str, Any]] = None, separate_laps_pbes_figures: bool = False) -> FigureSpec:
+    if fig.key == FIG4_KEY:
+        separate = resolve_separate_laps_pbes_figures(figures_config_dict, figure_name='Figure 4', default=separate_laps_pbes_figures) if figures_config_dict else separate_laps_pbes_figures
+        return figure_for_fig4_layout(fig, separate)
+    if fig.key == FIGS8_KEY:
+        return figure_for_figs8_layout(fig, figures_config_dict)
+    return fig
+
+
+def layout_separate_laps_pbes_figures(fig: FigureSpec, *, figures_config_dict: Optional[Mapping[str, Any]] = None, separate_laps_pbes_figures: bool = False) -> bool:
+    figure_name = 'Figure 4' if fig.key == FIG4_KEY else ('Figure S8' if fig.key == FIGS8_KEY else '')
+    if figures_config_dict and figure_name:
+        return resolve_separate_laps_pbes_figures(figures_config_dict, figure_name=figure_name, default=separate_laps_pbes_figures)
+    return bool(separate_laps_pbes_figures)
 
 
 @dataclass(frozen=True)
@@ -1013,13 +1120,24 @@ def glob_escape(s: str) -> str:
     return re.sub(r'([\[\]\*\?])', r'[\1]', s)
 
 
-def verify_figure(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, separate_laps_pbes_figures: bool = False) -> Dict[str, Any]:
+def verify_figure(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, separate_laps_pbes_figures: bool = False,
+                  figures_config_dict: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Read-only check of one figure as it stands: slots (or, for a static figure, its links), published link, Dropbox conflicts."""
     master = fig.master_file
     if not master.is_file():
         return {'ok': False, 'problems': [f"master '{master.as_posix()}' does not exist"], 'warnings': []}
-    layout_fig = figure_for_fig4_layout(fig, separate_laps_pbes_figures)
-    inactive = fig4_inactive_slot_names(separate_laps_pbes_figures) if fig.key == FIG4_KEY else ()
+    separate = layout_separate_laps_pbes_figures(fig, figures_config_dict=figures_config_dict, separate_laps_pbes_figures=separate_laps_pbes_figures)
+    layout_fig = layout_figure(fig, figures_config_dict=figures_config_dict, separate_laps_pbes_figures=separate)
+    if fig.key == FIG4_KEY:
+        inactive = fig4_inactive_slot_names(separate)
+    elif fig.key == FIGS8_KEY:
+        inactive = figs8_inactive_slot_names(figures_config_dict, layout_fig=layout_fig)
+        folders = dated_input_folders(fig.inputs)
+        if folders:
+            layout_fig, _missing = drop_missing_figs8_scatter_slots(layout_fig, folders[0])
+            inactive = figs8_inactive_slot_names(figures_config_dict, layout_fig=layout_fig)
+    else:
+        inactive = ()
     if not fig.relinked:  ## static, or on hold (not migrated yet): only its links are checked
         result = verify_master(client, master, FigureSpec(key=fig.key, master=fig.master, inputs=None, slots=(), static=True))
         result.pop('slots', None)
@@ -1097,10 +1215,12 @@ def _report_dir(manifest: Manifest, fig: FigureSpec, action: str) -> Path:
 # Commands                                                                                                             #
 # ==================================================================================================================== #
 
-def status(manifest: Manifest, keys: Optional[Sequence[str]] = None, *, settle_seconds: float = 0.0, separate_laps_pbes_figures: bool = False) -> List[Dict[str, Any]]:
+def status(manifest: Manifest, keys: Optional[Sequence[str]] = None, *, settle_seconds: float = 0.0, separate_laps_pbes_figures: bool = False,
+           figures_config_dict: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for fig in manifest.select(keys):
-        layout_fig = figure_for_fig4_layout(fig, separate_laps_pbes_figures)
+        separate = layout_separate_laps_pbes_figures(fig, figures_config_dict=figures_config_dict, separate_laps_pbes_figures=separate_laps_pbes_figures)
+        layout_fig = layout_figure(fig, figures_config_dict=figures_config_dict, separate_laps_pbes_figures=separate)
         row: Dict[str, Any] = {'figure': fig.key, 'static': fig.static, 'master': fig.master_file.as_posix(), 'master_exists': fig.master_file.is_file()}
         if fig.note:
             row['note'] = fig.note
@@ -1229,6 +1349,23 @@ def fig4_layout_needs_update(query: DocQuery, separate_laps_pbes_figures: bool) 
     return False
 
 
+def apply_figs8_layout(client: VectorCraftClient, master: Path, dest: Path, *, figures_config_dict: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Show the Figure S8 scatter slots named by overlay_filter_panels and hide the rest."""
+    q = query_document(client, master, [SLOT_PREFIX])
+    inactive = set(figs8_inactive_slot_names(figures_config_dict))
+    cmds: List[Any] = []
+    for slot_name in FIGS8_SCATTER_SLOT_BY_PANEL.values():
+        named = q.named(f'{SLOT_PREFIX}{slot_name}')
+        if len(named) != 1:
+            continue
+        cmds.append(('object.setProps', {'ids': [named[0].id], 'visible': slot_name not in inactive}))
+    ## END for slot_name in FIGS8_SCATTER_SLOT_BY_PANEL.values()...
+    cmds.append(('artboard.fitToArt', {'index': 0}))
+    cmds.append(('file.saveCopy', {'path': str(dest)}))
+    client.run(input=master, commands=cmds)
+    return {'inactive_scatter_slots': sorted(inactive)}
+
+
 def apply_fig4_layout(client: VectorCraftClient, master: Path, dest: Path, *, folder: Path, separate_laps_pbes_figures: bool, pdfs: Mapping[str, Path]) -> Dict[str, Any]:
     """Show the active Figure 4 summary slots, hide the inactive ones, and fit the artboard."""
     def _subfn_node_right(node: DocNode) -> float:
@@ -1300,7 +1437,8 @@ def apply_fig4_layout(client: VectorCraftClient, master: Path, dest: Path, *, fo
             panel_w, panel_h = float(box.page_w), float(box.page_h)
             x = scatter_right + FIG4_LAYOUT_GAP_PT
             y = scatter_top + max(((scatter_bottom - scatter_top) - panel_h) / 2.0, 0.0)
-            cmds.append(('object.setBounds', {'ids': [all_named[0].id], 'x': x, 'y': y, 'width': panel_w, 'height': panel_h, 'reference': 0}))
+            cmds.append(('select.set', {'ids': [all_named[0].id]}))
+            cmds.append(('object.setBounds', {'x': x, 'y': y, 'width': panel_w, 'height': panel_h, 'reference': 0}))
             cmds.append(('links.placementOptions', {'ids': [all_named[0].id], **TOP_LEFT_100}))
     cmds.append(('artboard.fitToArt', {'index': 0}))
     cmds.append(('file.saveCopy', {'path': str(dest)}))
@@ -1309,18 +1447,24 @@ def apply_fig4_layout(client: VectorCraftClient, master: Path, dest: Path, *, fo
 
 
 def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, date: Optional[str] = None, dry_run: bool = False, rebuild_pdfs: bool = False,
-           settle_seconds: float = 0.0, separate_laps_pbes_figures: bool = False) -> Dict[str, Any]:
+           settle_seconds: float = 0.0, separate_laps_pbes_figures: bool = False, figures_config_dict: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Relink every slot of ``fig`` to the chosen dated inputs folder, verify, back up, swap, report.
 
     A figure whose slots already link those very files, all current, is left untouched (``result: up-to-date``).
-    Figure 4 also switches between the split 2-bar layout and the combined 4-bar layout.
+    Figure 4 and Figure S8 also switch layout from ``figures_config_dict``.
     """
     assert fig.relinked, f'[{fig.key}] is ' + (f'on hold: {fig.hold}' if fig.hold else 'static: nothing to update')
-    layout_fig = figure_for_fig4_layout(fig, separate_laps_pbes_figures)
+    separate_laps_pbes_figures = layout_separate_laps_pbes_figures(fig, figures_config_dict=figures_config_dict, separate_laps_pbes_figures=separate_laps_pbes_figures)
+    layout_fig = layout_figure(fig, figures_config_dict=figures_config_dict, separate_laps_pbes_figures=separate_laps_pbes_figures)
     master = fig.master_file
+    missing_s8_scatters: List[str] = []
+    if (fig.key == FIGS8_KEY) and date and fig.inputs:
+        layout_fig, missing_s8_scatters = drop_missing_figs8_scatter_slots(layout_fig, fig.inputs.joinpath(date))
     choice = select_inputs(layout_fig, date, settle_seconds=settle_seconds)
     folder = choice.folder
     assert_inside(folder, manifest.sandbox, f'[{fig.key}] inputs folder')
+    if (fig.key == FIGS8_KEY) and (not missing_s8_scatters):
+        layout_fig, missing_s8_scatters = drop_missing_figs8_scatter_slots(layout_fig, folder)
     q = query_document(client, master, [SLOT_PREFIX])
     slot_ids: Dict[str, Any] = {}
     problems: List[str] = []
@@ -1348,14 +1492,26 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     summary: Dict[str, Any] = {'figure': fig.key, 'tree': manifest.tree, 'master': master.as_posix(), 'inputs': folder.as_posix(), 'input_warnings': choice.warnings,
                                'skipped_newer_inputs': [f'{n}: {w}' for n, w in choice.skipped], 'pdfs': {k: a for k, (_p, a) in pdf_actions.items()},
                                'relink': {s.name: pdfs[s.file].as_posix() for s in layout_fig.slots}, 'unslotted_inputs': unslotted_files(folder, layout_fig),
-                               'separate_laps_pbes_figures': separate_laps_pbes_figures if fig.key == FIG4_KEY else None}
+                               'separate_laps_pbes_figures': separate_laps_pbes_figures if fig.key in (FIG4_KEY, FIGS8_KEY) else None,
+                               'summary_slot_file': next((s.file for s in layout_fig.slots if s.name in (FIG4_ALL_SUMMARY_SLOT, FIGS8_SUMMARY_SLOT, 'F4_laps_summary')), None)}
+    if missing_s8_scatters:
+        summary['input_warnings'] = list(summary['input_warnings']) + [f'S8 scatter panel missing, slot hidden: {stem}' for stem in missing_s8_scatters]
     if dry_run:
         summary['result'] = 'dry-run'
         return summary
     summary['panels'] = {s.name: file_fingerprint(pdfs[s.file]) for s in layout_fig.slots}
 
     current = all((s.name in slot_ids) and (_norm_path((q.link_of(slot_ids[s.name]) or {}).get('path')) == _norm_path(pdfs[s.file])) and (q.check_status_of(slot_ids[s.name]) == 'ok') for s in layout_fig.slots)
-    layout_current = (fig.key != FIG4_KEY) or (not fig4_layout_needs_update(q, separate_laps_pbes_figures))
+    layout_current = True
+    if fig.key == FIG4_KEY:
+        layout_current = not fig4_layout_needs_update(q, separate_laps_pbes_figures)
+    elif (fig.key == FIGS8_KEY) and figures_config_dict:
+        inactive = set(figs8_inactive_slot_names(figures_config_dict, layout_fig=layout_fig))
+        for slot_name in FIGS8_SCATTER_SLOT_BY_PANEL.values():
+            named = q.named(f'{SLOT_PREFIX}{slot_name}')
+            if len(named) == 1 and (effective_visible(named[0], q.nodes) == (slot_name in inactive)):
+                layout_current = False
+        ## END for slot_name in FIGS8_SCATTER_SLOT_BY_PANEL.values()...
     if current and layout_current and all(a == 'existing' for _p, a in pdf_actions.values()):
         summary['result'] = 'up-to-date'
         return summary
@@ -1373,8 +1529,16 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
             summary['layout'] = apply_fig4_layout(client, tmp, layout_tmp, folder=folder, separate_laps_pbes_figures=separate_laps_pbes_figures, pdfs=pdfs)
             os.replace(layout_tmp, tmp)
             layout_tmp = None
-        verification = verify_master(client, tmp, layout_fig, expected_pdfs=pdfs, sandbox=manifest.sandbox,
-                                     inactive_slot_names=(fig4_inactive_slot_names(separate_laps_pbes_figures) if fig.key == FIG4_KEY else ()))
+        elif (fig.key == FIGS8_KEY) and figures_config_dict:
+            summary['layout'] = apply_figs8_layout(client, tmp, layout_tmp, figures_config_dict=figures_config_dict)
+            os.replace(layout_tmp, tmp)
+            layout_tmp = None
+        inactive = ()
+        if fig.key == FIG4_KEY:
+            inactive = fig4_inactive_slot_names(separate_laps_pbes_figures)
+        elif fig.key == FIGS8_KEY:
+            inactive = figs8_inactive_slot_names(figures_config_dict, layout_fig=layout_fig)
+        verification = verify_master(client, tmp, layout_fig, expected_pdfs=pdfs, sandbox=manifest.sandbox, inactive_slot_names=inactive)
         moved = {}
         for name, info in verification['slots'].items():
             b0, b1 = before_bounds.get(name), info.get('bounds')
@@ -1481,7 +1645,7 @@ def _print_windows_folder_link(folder: Path) -> str:
 
 
 def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSpec], *, date: Optional[str] = None, rebuild_pdfs: bool = False, settle_seconds: float = 0.0, out_date: Optional[str] = None, previews: bool = False, out_dir: Optional[Path] = None,
-          separate_laps_pbes_figures: bool = False) -> Dict[str, Any]:
+          separate_laps_pbes_figures: bool = False, figures_config_dict: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Update every non-static figure, verify all, and write each finished master to ``<final_dir>/<date>/``.
 
     The ``_final`` copy has its linked panels embedded so VectorCraft draws vectors; the master stays linked.
@@ -1495,8 +1659,9 @@ def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSp
         r: Dict[str, Any] = {'static': fig.static, 'hold': fig.hold, 'master': fig.master_file.as_posix(), 'published': fig.published_name}
         try:
             if fig.relinked:
-                r['update'] = update(client, manifest, fig, date=date, rebuild_pdfs=rebuild_pdfs, settle_seconds=settle_seconds, separate_laps_pbes_figures=separate_laps_pbes_figures)
-            r['verify'] = verify_figure(client, manifest, fig, separate_laps_pbes_figures=separate_laps_pbes_figures)
+                r['update'] = update(client, manifest, fig, date=date, rebuild_pdfs=rebuild_pdfs, settle_seconds=settle_seconds, separate_laps_pbes_figures=separate_laps_pbes_figures,
+                                    figures_config_dict=figures_config_dict)
+            r['verify'] = verify_figure(client, manifest, fig, separate_laps_pbes_figures=separate_laps_pbes_figures, figures_config_dict=figures_config_dict)
             r['ok'] = bool(r['verify']['ok'])
         except Exception as e:  # report every figure, then fail
             r['ok'], r['error'] = False, f'{type(e).__name__}: {e}'
@@ -1554,7 +1719,7 @@ def build_from_notebook(figure_names: Optional[Sequence[str]], *, date: str, out
     ``figure_names`` uses the notebook labels (``Figure 4``, ``Figure S8``, ...). ``None`` selects every mapped figure.
     Names with no manifest entry (``Figure S9``) are skipped. Held figures are exported as they stand, without relinking.
     Finals go to ``figures/_final/<date>/`` unless ``out_dir`` is set. Dropbox inputs are copied into the testing tree first when ``sync`` is true.
-    ``figures_config_dict`` is the same Figure 4 config passed to ``FigureS8.main_all_figs``; ``separate_laps_pbes_figures`` selects the split or 4-bar Artboard 4 layout.
+    ``figures_config_dict`` is the same config passed to ``FigureS8.main_all_figs``. Figure 4 reads ``separate_laps_pbes_figures``; Figure S8 reads ``overlay_filter_panels``, ``summary_bar_primary``, and ``separate_laps_pbes_figures``.
     """
     names = list(NOTEBOOK_FIGURE_KEYS) if figure_names is None else list(figure_names)
     keys: List[str] = []
@@ -1573,9 +1738,9 @@ def build_from_notebook(figure_names: Optional[Sequence[str]], *, date: str, out
         sync_testing_tree_from_dropbox(manifest.sandbox)
     ensure_gui_closed(force)
     client = VectorCraftClient()
-    separate_laps_pbes_figures = resolve_separate_laps_pbes_figures(figures_config_dict, default=False)
+    separate_laps_pbes_figures = resolve_separate_laps_pbes_figures(figures_config_dict, figure_name='Figure 4', default=False)
     return build(client, manifest, manifest.select(keys), date=date, rebuild_pdfs=rebuild_pdfs, previews=previews, out_dir=out_dir, out_date=date,
-                 separate_laps_pbes_figures=separate_laps_pbes_figures)
+                 separate_laps_pbes_figures=separate_laps_pbes_figures, figures_config_dict=figures_config_dict)
 
 
 # ==================================================================================================================== #

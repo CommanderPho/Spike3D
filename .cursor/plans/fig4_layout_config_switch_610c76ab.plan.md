@@ -4,13 +4,13 @@ overview: Pass the same `_figures_config_dict` into LinkedFigures `build_from_no
 todos:
   - id: pass-config-build
     content: Add figures_config_dict to build_from_notebook and the archive notebook compose call
-    status: in_progress
+    status: completed
   - id: fig4-layout-switch
     content: "Switch fig4 slots/artboard from separate_laps_pbes_figures: split 2-bar vs widened right-side 4-bar"
-    status: pending
+    status: completed
   - id: manifest-verify-docs
     content: Update figure_manifest.toml, verify rules, and LinkedFigures README for the two Figure 4 layouts
-    status: pending
+    status: completed
 isProject: false
 ---
 

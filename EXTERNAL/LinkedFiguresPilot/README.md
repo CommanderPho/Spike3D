@@ -92,11 +92,13 @@ From the notebook, after the panel export:
 
 ```python
 from linked_figures import build_from_notebook
-linked_figures_build = build_from_notebook(enabled_figure_names, date=active_figure_export_folder_date)
+linked_figures_build = build_from_notebook(enabled_figure_names, date=active_figure_export_folder_date, figures_config_dict=_figures_config_dict)
 # linked_figures_build = build_from_notebook(..., out_dir=Path(r'E:/somewhere/finals'))
 ```
 
 `build_from_notebook` syncs Dropbox inputs into `./figures`, relinks the testing-tree masters for the mapped names (`Figure 4`→`fig4`, `Figure S3`→`figS3`, `Figure S4`→`figS4`, `Figure S8`→`figS8`), and writes finals to `figures/_final/<date>/` unless `out_dir` is set. `Figure S9` has no manifest entry and is skipped. Held figures are exported as they stand.
+
+Pass the same `_figures_config_dict` used by `FigureS8.main_all_figs`. Figure 4 reads `separate_laps_pbes_figures`: `true` keeps the split Laps/PBEs 2-bar slots; `false` (the default, matching `main_all_figs`) places the combined `Figure 4_SummaryStats_all_perTimeBin` panel to the right of the scatters and widens the artboard. Figure S8 reads `overlay_filter_panels` for the S8a/S8b scatter slots and `summary_bar_primary` for slot `c` (for example `confident_long_like_share` uses `Figure S8_SummaryStats_all_perTimeBin`). CLI `build` / `update` / `verify` take `--separate-laps-pbes-figures` or `--no-separate-laps-pbes-figures` for Figure 4; Figure S8 uses the notebook config when `build_from_notebook` is given `figures_config_dict`.
 
 `copy_dropbox_figures.py` options:
 - `--dates N|all`: how many dated folders to copy per figure.
