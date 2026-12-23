@@ -119,6 +119,16 @@ FIGS8_KNOWN_SUMMARY_STEMS: Tuple[str, ...] = (
     'Figure S8_SummaryStats_all_perTimeBin', 'Figure S8_SummaryStats_track_identity_all_perTimeBin',
     'Figure S8_SummaryStats_Laps_perTimeBin',
 )
+FIG2_KEY: str = 'fig2'
+FIG2_MAIN_LAYER: str = 'MAIN'
+FIG2_NOTEBOOK_PANEL_NAMES: Tuple[str, ...] = ('Fig2a.svg', 'Fig2b.svg')
+FIG2_SLOT_NAMES: Tuple[str, ...] = ('F2a', 'F2b')
+FIG2_RESTYLED_LAYER_NAMES: Tuple[str, ...] = ('2026-10-14', 'fig2b_xaxis2', 'fig1a_xaxes_2')
+FIG2_RESTYLED_TITLE_NAMES: Tuple[str, ...] = ('Lap (θ) Firing Rates', 'PBE Firing Rates', 'for Long / Short dominant Cells')
+FIG2_ARTBOARD_WIDTH_PT: float = 468.0  ## 6.5 in publication width
+FIG2_LAYOUT_MARGIN_PT: float = 4.0
+FIG2_LAYOUT_GAP_PT: float = 6.0
+FIG2_SCALE_TOLERANCE: float = 0.03
 
 
 # ==================================================================================================================== #
@@ -1265,12 +1275,18 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
     assert not fig.static, f'[{fig.key}] is static: nothing to migrate'
     fig = figure_for_fig4_layout(fig, separate_laps_pbes_figures=True)  ## original Artboard 4 master is the split 2-bar layout
     master = fig.master_file
+    source_master = master
+    fig2_prep: Optional[Path] = None
+    if fig.key == FIG2_KEY:
+        fig2_prep = master.parent.joinpath(f'.{master.stem}.fig2prep.pdf')
+        prepare_fig2_notebook_panels(client, master, fig2_prep)
+        source_master = fig2_prep
     choice = select_inputs(fig, date, settle_seconds=settle_seconds)
     folder = choice.folder
     assert_inside(folder, manifest.sandbox, f'[{fig.key}] inputs folder')
     pdf_actions = {s.file: ensure_panel_pdf(client, folder, s.file, dry_run=dry_run, rebuild=rebuild_pdfs) for s in fig.slots}
     pdfs = {stem: p for stem, (p, _a) in pdf_actions.items()}
-    query = query_document(client, master, migration_needles(fig))
+    query = query_document(client, source_master, migration_needles(fig))
     boxes: Dict[str, PanelBox] = {}
     with tempfile.TemporaryDirectory(prefix='linked_figures_') as scratch:
         for stem, p in pdfs.items():
@@ -1279,19 +1295,33 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
                 convert_svg_to_pdf(client, folder.joinpath(f'{stem}.svg'), p)
             boxes[stem] = panel_box(client, p)
         ## END for stem, p in pdfs.items()...
-    plan = plan_migration(fig, query, boxes, pdfs)
+    try:
+        plan = plan_migration(fig, query, boxes, pdfs)
+        if fig.key == FIG2_KEY:
+            for placement in plan.placements:
+                box = boxes[next(s.file for s in fig.slots if s.name == placement.slot)]
+                placement.rect = [placement.source_bounds['x'], placement.source_bounds['y'], box.page_w, box.page_h]
+                placement.scale = 1.0
+            ## END for placement in plan.placements...
+    except Exception:
+        if fig2_prep is not None and fig2_prep.exists():
+            fig2_prep.unlink()
+        raise
     summary: Dict[str, Any] = {'figure': fig.key, 'tree': manifest.tree, 'master': master.as_posix(), 'inputs': folder.as_posix(), 'input_warnings': choice.warnings,
                                'pdfs': {k: a for k, (_p, a) in pdf_actions.items()}, 'plan': asdict(plan)}
     if dry_run or not plan.placements:
         summary['result'] = 'dry-run' if dry_run else 'nothing to migrate'
+        if fig2_prep is not None and fig2_prep.exists():
+            fig2_prep.unlink()
         return summary
 
     work = master.parent
     stage1 = work.joinpath(f'.{master.stem}.migrating1.pdf')
     stage2 = work.joinpath(f'.{master.stem}.migrating2.pdf')
+    layout_tmp: Optional[Path] = work.joinpath(f'.{master.stem}.fig2layout.pdf') if fig.key == FIG2_KEY else None
     try:
         ## 1) place every linked PDF (ids are only known afterwards)
-        steps = client.run(input=master, commands=[('file.place', {'path': p.pdf, 'link': True, 'rect': p.rect, 'crop': 'crop', 'showImportOptions': False}) for p in plan.placements] + [('file.saveCopy', {'path': str(stage1)})])
+        steps = client.run(input=source_master, commands=[('file.place', {'path': p.pdf, 'link': True, 'rect': p.rect, 'crop': 'crop', 'showImportOptions': False}) for p in plan.placements] + [('file.saveCopy', {'path': str(stage1)})])
         placed = [r['ids'][0] for r in _cmd_results(steps)[:len(plan.placements)]]
         assert all(r.get('linked') for r in _cmd_results(steps)[:len(plan.placements)]), 'file.place did not link every panel'
         ## 2) name the new slots, put each where its panel was in the stacking order, delete the old panels and hidden copies
@@ -1306,6 +1336,10 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
             cmds.append(('layer.delete', {'ids': plan.delete_ids}))
         cmds.append(('file.saveCopy', {'path': str(stage2)}))
         client.run(input=stage1, commands=cmds)
+        if fig.key == FIG2_KEY and layout_tmp is not None:
+            summary['layout'] = apply_fig2_layout(client, stage2, layout_tmp)
+            os.replace(layout_tmp, stage2)
+            layout_tmp = None
         verification = verify_master(client, stage2, fig, expected_pdfs=pdfs, sandbox=manifest.sandbox)
         summary['verification'] = verification
         if not verification['ok']:
@@ -1321,11 +1355,11 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
             os.replace(stage2, out)
         summary['output'] = out.as_posix()
         summary['report'] = write_report(client, _report_dir(manifest, fig, 'migrate' if apply else 'migrate-review'), title=f'{fig.key}: migrate to linked slots',
-                                         before=Path(summary.get('backup') or master), after=out, details=summary).as_posix()
+                                         before=Path(summary.get('backup') or fig.master_file), after=out, details=summary).as_posix()
     finally:
-        for p in (stage1, stage2):
-            if p.exists() and (p != stage2 or summary.get('output')):
-                p.unlink()
+        for p in (stage1, stage2, fig2_prep, layout_tmp):
+            if p is not None and Path(p).exists() and (p != stage2 or summary.get('output')):
+                Path(p).unlink()
     return summary
 
 
@@ -1447,12 +1481,170 @@ def apply_fig4_layout(client: VectorCraftClient, master: Path, dest: Path, *, fo
     return {'created_all_summary': created_all, 'separate_laps_pbes_figures': separate_laps_pbes_figures}
 
 
+def fig2_layout_needles() -> List[Needle]:
+    return [SLOT_PREFIX, FIG2_MAIN_LAYER, *FIG2_NOTEBOOK_PANEL_NAMES, *FIG2_RESTYLED_LAYER_NAMES, *FIG2_RESTYLED_TITLE_NAMES, 'Titles']
+
+
+def fig2_title_letters(client: VectorCraftClient, master: Path) -> Dict[str, DocNode]:
+    """Panel letters ``a`` and ``b`` live as Type objects on the Titles layer."""
+    q = query_document(client, master, ['Titles'])
+    titles = q.named('Titles')
+    if not titles:
+        raise ValueError("[fig2] missing Titles layer")
+    inspected = _cmd_results(client.run(input=master, commands=[('document.inspect', {'ids': [titles[0].id], 'depth': 1, 'childLimit': 100000})]))[0] or {}
+    title_info = next((n for n in (inspected.get('nodes') or []) if n.get('id') == titles[0].id), {})
+    letters: Dict[str, DocNode] = {}
+    child_ids = [ch.get('id') for ch in (title_info.get('children') or []) if ch.get('id') is not None]
+    if child_ids:
+        child_info = _cmd_results(client.run(input=master, commands=[('document.inspect', {'ids': child_ids, 'depth': 0})]))[0] or {}
+        for node in child_info.get('nodes') or []:
+            name = str(node.get('name') or '')
+            if name in ('a', 'b') and kind_label(node.get('kind')).lower() == 'type':
+                letters[name] = DocNode(id=node['id'], name=name, kind='Type', visible=bool(node.get('visible', True)), locked=bool(node.get('locked', False)),
+                                        bounds=bounds_xywh(node.get('bounds')))
+        ## END for node in child_info.get('nodes')...
+    if ('a' not in letters) or ('b' not in letters):
+        raise ValueError(f"[fig2] expected panel letters a and b on Titles, found {sorted(letters)}")
+    return letters
+
+
+def prepare_fig2_notebook_panels(client: VectorCraftClient, master: Path, dest: Path) -> Dict[str, Any]:
+    """Unhide the notebook Fig2a/Fig2b panels so ``migrate`` can replace them, and hide leftover MAIN labels."""
+    q = query_document(client, master, fig2_layout_needles())
+    cmds: List[Any] = []
+    main_nodes = q.named(FIG2_MAIN_LAYER, 'Layer') or q.named(FIG2_MAIN_LAYER)
+    if len(main_nodes) != 1:
+        raise ValueError(f"[fig2] expected 1 '{FIG2_MAIN_LAYER}' layer, found {len(main_nodes)}")
+    cmds.append(('object.setProps', {'ids': [main_nodes[0].id], 'visible': True}))
+    shown = []
+    keep_names = set(FIG2_NOTEBOOK_PANEL_NAMES) | {f'{SLOT_PREFIX}{name}' for name in FIG2_SLOT_NAMES}
+    for panel_name in FIG2_NOTEBOOK_PANEL_NAMES:
+        named = q.named(panel_name)
+        if named:
+            cmds.append(('object.setProps', {'ids': [n.id for n in named], 'visible': True}))
+            shown.append(panel_name)
+    ## END for panel_name in FIG2_NOTEBOOK_PANEL_NAMES...
+    inspected = _cmd_results(client.run(input=master, commands=[('document.inspect', {'ids': [main_nodes[0].id], 'depth': 1, 'childLimit': 100000})]))[0] or {}
+    main_info = next((n for n in (inspected.get('nodes') or []) if n.get('id') == main_nodes[0].id), {})
+    leftover_ids = [ch.get('id') for ch in (main_info.get('children') or []) if str(ch.get('name') or '') not in keep_names]
+    leftover_ids = [nid for nid in leftover_ids if nid is not None]
+    if leftover_ids:
+        cmds.append(('object.setProps', {'ids': leftover_ids, 'visible': False}))
+    cmds.append(('file.saveCopy', {'path': str(dest)}))
+    client.run(input=master, commands=cmds)
+    return {'shown_notebook_panels': shown, 'hidden_main_leftovers': len(leftover_ids)}
+
+
+def apply_fig2_layout(client: VectorCraftClient, master: Path, dest: Path) -> Dict[str, Any]:
+    """Place both Figure 2 slots at 100% native size, equal and filling the area beside a)/b)."""
+    q = query_document(client, master, fig2_layout_needles())
+    cmds: List[Any] = []
+    main_nodes = q.named(FIG2_MAIN_LAYER, 'Layer') or q.named(FIG2_MAIN_LAYER)
+    if len(main_nodes) == 1:
+        cmds.append(('object.setProps', {'ids': [main_nodes[0].id], 'visible': True}))
+    slot_nodes = []
+    page_sizes = []
+    for slot_name in FIG2_SLOT_NAMES:
+        named = q.named(f'{SLOT_PREFIX}{slot_name}')
+        if len(named) != 1:
+            raise ValueError(f"[fig2] missing slot 'slot:{slot_name}'")
+        slot_nodes.append(named[0])
+        link = q.link_of(named[0].id) or {}
+        pdf = Path(str(link.get('path') or ''))
+        if not pdf.is_file():
+            raise ValueError(f"[fig2] slot 'slot:{slot_name}' has no readable link")
+        page_sizes.append(panel_box(client, pdf))
+    ## END for slot_name in FIG2_SLOT_NAMES...
+    cmds.append(('object.setProps', {'ids': [n.id for n in slot_nodes], 'visible': True}))
+    hidden_layers = []
+    for layer_name in FIG2_RESTYLED_LAYER_NAMES:
+        named = q.named(layer_name)
+        if named:
+            cmds.append(('object.setProps', {'ids': [n.id for n in named], 'visible': False}))
+            hidden_layers.append(layer_name)
+    ## END for layer_name in FIG2_RESTYLED_LAYER_NAMES...
+    hidden_titles = []
+    for title_name in FIG2_RESTYLED_TITLE_NAMES:
+        named = q.named(title_name)
+        if named:
+            cmds.append(('object.setProps', {'ids': [n.id for n in named], 'visible': False}))
+            hidden_titles.append(title_name)
+    ## END for title_name in FIG2_RESTYLED_TITLE_NAMES...
+
+    letters = fig2_title_letters(client, master)
+    letter_w = max(float((letters[k].bounds or {}).get('width', 0.0)) for k in ('a', 'b'))
+    letter_h = max(float((letters[k].bounds or {}).get('height', 0.0)) for k in ('a', 'b'))
+    page_w = max(box.page_w for box in page_sizes)
+    page_h = max(box.page_h for box in page_sizes)
+    a_x = FIG2_LAYOUT_MARGIN_PT
+    slot_a_x = a_x + letter_w + FIG2_LAYOUT_GAP_PT
+    b_x = slot_a_x + page_w + FIG2_LAYOUT_GAP_PT
+    slot_b_x = b_x + letter_w + FIG2_LAYOUT_GAP_PT
+    needed_w = slot_b_x + page_w + FIG2_LAYOUT_MARGIN_PT
+    art_w = max(FIG2_ARTBOARD_WIDTH_PT, needed_w)
+    if art_w > needed_w:
+        extra = (art_w - needed_w) / 2.0
+        slot_a_x += extra
+        b_x += extra
+        slot_b_x += extra
+    panel_y = FIG2_LAYOUT_MARGIN_PT + letter_h + FIG2_LAYOUT_GAP_PT
+    art_h = panel_y + page_h + FIG2_LAYOUT_MARGIN_PT
+    slot_x = {'F2a': slot_a_x, 'F2b': slot_b_x}
+    slot_w, slot_h = page_w, page_h
+
+    cmds.append(('object.setProps', {'ids': [letters['a'].id], 'visible': True}))
+    cmds.append(('object.setProps', {'ids': [letters['b'].id], 'visible': True}))
+    cmds.append(('select.set', {'ids': [letters['a'].id]}))
+    cmds.append(('object.setBounds', {'x': a_x, 'y': FIG2_LAYOUT_MARGIN_PT, 'width': letter_w, 'height': letter_h, 'reference': 0}))
+    cmds.append(('select.set', {'ids': [letters['b'].id]}))
+    cmds.append(('object.setBounds', {'x': b_x, 'y': FIG2_LAYOUT_MARGIN_PT, 'width': letter_w, 'height': letter_h, 'reference': 0}))
+    for slot_name, node, box in zip(FIG2_SLOT_NAMES, slot_nodes, page_sizes):
+        cmds.append(('select.set', {'ids': [node.id]}))
+        cmds.append(('object.setBounds', {'x': slot_x[slot_name], 'y': panel_y, 'width': slot_w, 'height': slot_h, 'reference': 0}))
+        cmds.append(('links.placementOptions', {'ids': [node.id], **TOP_LEFT_100}))
+    ## END for slot_name, node, box in zip(...)
+    cmds.append(('artboard.setProps', {'index': 0, 'width': art_w, 'height': art_h}))
+    cmds.append(('file.saveCopy', {'path': str(dest)}))
+    client.run(input=master, commands=cmds)
+    return {'hidden_restyled_layers': hidden_layers, 'hidden_restyled_titles': hidden_titles, 'slot_size': [slot_w, slot_h], 'artboard': [art_w, art_h], 'native_page': [page_w, page_h]}
+
+
+def fig2_layout_needs_update(query: DocQuery) -> bool:
+    """Whether Artboard 2 still shows the restyled overlays or hides the linked notebook slots."""
+    for slot_name in FIG2_SLOT_NAMES:
+        named = query.named(f'{SLOT_PREFIX}{slot_name}')
+        if len(named) != 1 or (not effective_visible(named[0], query.nodes)):
+            return True
+    ## END for slot_name in FIG2_SLOT_NAMES...
+    for layer_name in FIG2_RESTYLED_LAYER_NAMES:
+        if any(effective_visible(n, query.nodes) for n in query.named(layer_name)):
+            return True
+    ## END for layer_name in FIG2_RESTYLED_LAYER_NAMES...
+    for title_name in FIG2_RESTYLED_TITLE_NAMES:
+        if any(effective_visible(n, query.nodes) for n in query.named(title_name)):
+            return True
+    ## END for title_name in FIG2_RESTYLED_TITLE_NAMES...
+    slot_sizes = []
+    for slot_name in FIG2_SLOT_NAMES:
+        named = query.named(f'{SLOT_PREFIX}{slot_name}')
+        bounds = named[0].bounds or {}
+        slot_sizes.append((float(bounds.get('width', 0.0)), float(bounds.get('height', 0.0))))
+        link = query.link_of(named[0].id) or {}
+        page_w = float(link.get('pageWidth') or 0.0)
+        if page_w > 0 and abs(float(bounds.get('width', 0.0)) / page_w - 1.0) > FIG2_SCALE_TOLERANCE:
+            return True
+    ## END for slot_name in FIG2_SLOT_NAMES...
+    if len(slot_sizes) == 2 and (abs(slot_sizes[0][0] - slot_sizes[1][0]) > BOUNDS_TOLERANCE_PT or abs(slot_sizes[0][1] - slot_sizes[1][1]) > BOUNDS_TOLERANCE_PT):
+        return True
+    return False
+
+
 def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, date: Optional[str] = None, dry_run: bool = False, rebuild_pdfs: bool = False,
            settle_seconds: float = 0.0, separate_laps_pbes_figures: bool = False, figures_config_dict: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Relink every slot of ``fig`` to the chosen dated inputs folder, verify, back up, swap, report.
 
     A figure whose slots already link those very files, all current, is left untouched (``result: up-to-date``).
-    Figure 4 and Figure S8 also switch layout from ``figures_config_dict``.
+    Figure 4 and Figure S8 also switch layout from ``figures_config_dict``. Figure 2 shows the notebook slots and hides the restyled overlays.
     """
     assert fig.relinked, f'[{fig.key}] is ' + (f'on hold: {fig.hold}' if fig.hold else 'static: nothing to update')
     separate_laps_pbes_figures = layout_separate_laps_pbes_figures(fig, figures_config_dict=figures_config_dict, separate_laps_pbes_figures=separate_laps_pbes_figures)
@@ -1513,6 +1705,8 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
             if len(named) == 1 and (effective_visible(named[0], q.nodes) == (slot_name in inactive)):
                 layout_current = False
         ## END for slot_name in FIGS8_SCATTER_SLOT_BY_PANEL.values()...
+    elif fig.key == FIG2_KEY:
+        layout_current = not fig2_layout_needs_update(query_document(client, master, fig2_layout_needles()))
     if current and layout_current and all(a == 'existing' for _p, a in pdf_actions.values()):
         summary['result'] = 'up-to-date'
         return summary
@@ -1532,6 +1726,10 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
             layout_tmp = None
         elif (fig.key == FIGS8_KEY) and figures_config_dict:
             summary['layout'] = apply_figs8_layout(client, tmp, layout_tmp, figures_config_dict=figures_config_dict, layout_fig=layout_fig)
+            os.replace(layout_tmp, tmp)
+            layout_tmp = None
+        elif fig.key == FIG2_KEY:
+            summary['layout'] = apply_fig2_layout(client, tmp, layout_tmp)
             os.replace(layout_tmp, tmp)
             layout_tmp = None
         inactive = ()
@@ -1738,6 +1936,8 @@ def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSp
 
 
 NOTEBOOK_FIGURE_KEYS: Dict[str, str] = {
+    'Figure 2': 'fig2',
+    'Figure 3': 'fig3',
     'Figure 4': 'fig4',
     'Figure S3': 'figS3',
     'Figure S4': 'figS4',
@@ -1749,10 +1949,11 @@ def build_from_notebook(figure_names: Optional[Sequence[str]], *, date: str, out
                         figures_config_dict: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Relink testing-tree masters for notebook figure names and write embedded finals.
 
-    ``figure_names`` uses the notebook labels (``Figure 4``, ``Figure S8``, ...). ``None`` selects every mapped figure.
+    ``figure_names`` uses the notebook labels (``Figure 2``, ``Figure 3``, ``Figure 4``, ``Figure S8``, ...). ``None`` selects every mapped figure.
     Names with no manifest entry (``Figure S9``) are skipped. Held figures are exported as they stand, without relinking.
     Finals go to ``figures/_final/<date>/`` unless ``out_dir`` is set. Dropbox inputs are copied into the testing tree first when ``sync`` is true.
     ``figures_config_dict`` is the same config passed to ``FigureS8.main_all_figs``. Figure 4 reads ``separate_laps_pbes_figures``; Figure S8 reads ``overlay_filter_panels``, ``summary_bar_primary``, and ``separate_laps_pbes_figures``.
+    Figure 2 and Figure 3 use the dated ``Fig2a``/``Fig2b`` and ``Fig3a``/``Fig3b``/``C_Data`` panels.
     """
     names = list(NOTEBOOK_FIGURE_KEYS) if figure_names is None else list(figure_names)
     keys: List[str] = []

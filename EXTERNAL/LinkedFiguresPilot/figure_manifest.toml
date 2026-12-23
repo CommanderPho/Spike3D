@@ -42,8 +42,20 @@ note = "Visible panels (Data 1-3 BatchPhoJonathanReplayFRC_*.svg) are not writte
 [[figure]]
 key = "fig2"
 master = "Artboard 2.pdf"
-static = true
-note = "Layout shows hand-built fig2a_data/fig2b_data (layer 2026-10-14) with separate axis layers; the notebook's Fig2a.svg/Fig2b.svg sit hidden in layer MAIN. Slot them only after choosing which to keep."
+inputs = "UneditedSources/Figure 2 - XxC Bar/Inputs"
+# Notebook panels Fig2a.svg / Fig2b.svg. After migrate, linked_figures.py shows those slots and hides the restyled
+# fig2a_data/fig2b_data layout (layer 2026-10-14), the separate axis layers, and the duplicate title text.
+purge_hidden_containing = [".svg"]
+
+  [[figure.slot]]
+  name = "F2a"
+  file = "Fig2a"
+  legacy_name = "Fig2a.svg"
+
+  [[figure.slot]]
+  name = "F2b"
+  file = "Fig2b"
+  legacy_name = "Fig2b.svg"
 
 
 [[figure]]
