@@ -44,7 +44,7 @@ import tempfile
 import time
 import warnings
 import xml.etree.ElementTree as ET
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date as _date, datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
@@ -96,6 +96,21 @@ SCALE_TOLERANCE: float = 0.03  ## a legacy panel within 3% of the new art's size
 BOUNDS_TOLERANCE_PT: float = 0.5
 DEFAULT_SETTLE_MINUTES: float = 0.0  ## settle wait disabled by default; pass --settle-minutes N to require stillness
 DATE_MTIME_SLACK_DAYS: int = 1  ## a dated folder whose files were written more than this far from its name is suspicious
+FIG4_KEY: str = 'fig4'
+FIG4_SCATTER_SLOTS: Tuple[str, ...] = ('F4_laps_scatter', 'F4_pbes_scatter')
+FIG4_SPLIT_SUMMARY_SLOTS: Tuple[str, ...] = ('F4_laps_summary', 'F4_pbes_summary')
+FIG4_ALL_SUMMARY_SLOT: str = 'F4_all_summary'
+FIG4_LAYOUT_GAP_PT: float = 8.0
+FIG4_SPLIT_PRIMARY_STEMS: Tuple[str, ...] = (
+    'Figure 4_SummaryStats_Laps_perTimeBin', 'Figure 4_SummaryStats_PBEs_perTimeBin',
+    'Figure 4_SummaryStats_Laps_perTimeBin_animal_legend', 'Figure 4_SummaryStats_PBEs_perTimeBin_animal_legend',
+    'Figure 4_SummaryStats_PBEs_perTimeBin_series_legend',
+)
+FIG4_ALL_PRIMARY_STEMS: Tuple[str, ...] = (
+    'Figure 4_SummaryStats_all_perTimeBin', 'Figure 4_SummaryStats_all_perTimeBin_animal_legend',
+    'Figure 4_SummaryStats_all_perTimeBin_series_legend', 'Figure 4_SummaryStats_extreme_all_perTimeBin',
+    'Figure 4_SummaryStats_mean_P_Short_all_perTimeBin',
+)
 
 
 # ==================================================================================================================== #
@@ -140,6 +155,31 @@ class FigureSpec:
     @property
     def published_name(self) -> str:
         return (self.published or self.master).name
+
+
+def resolve_separate_laps_pbes_figures(figures_config_dict: Optional[Mapping[str, Any]] = None, *, default: bool = False) -> bool:
+    """Read Figure 4 ``separate_laps_pbes_figures`` the same way ``FigureS8.main_all_figs`` does."""
+    if not figures_config_dict:
+        return bool(default)
+    fig4_cfg = figures_config_dict.get('Figure 4') or {}
+    if 'separate_laps_pbes_figures' not in fig4_cfg:
+        return bool(default)
+    return bool(fig4_cfg['separate_laps_pbes_figures'])
+
+
+def figure_for_fig4_layout(fig: FigureSpec, separate_laps_pbes_figures: bool = False) -> FigureSpec:
+    """Return ``fig`` unchanged, or a fig4 copy whose slots/ignore_files match the active summary layout."""
+    if fig.key != FIG4_KEY:
+        return fig
+    active_names = set(FIG4_SCATTER_SLOTS) | (set(FIG4_SPLIT_SUMMARY_SLOTS) if separate_laps_pbes_figures else {FIG4_ALL_SUMMARY_SLOT})
+    slots = tuple(s for s in fig.slots if s.name in active_names)
+    extra_ignore = FIG4_ALL_PRIMARY_STEMS if separate_laps_pbes_figures else FIG4_SPLIT_PRIMARY_STEMS
+    ignore_files = tuple(dict.fromkeys(list(fig.ignore_files) + list(extra_ignore)))
+    return replace(fig, slots=slots, ignore_files=ignore_files)
+
+
+def fig4_inactive_slot_names(separate_laps_pbes_figures: bool = False) -> Tuple[str, ...]:
+    return (FIG4_ALL_SUMMARY_SLOT,) if separate_laps_pbes_figures else FIG4_SPLIT_SUMMARY_SLOTS
 
 
 @dataclass(frozen=True)
@@ -855,7 +895,7 @@ def plan_migration(fig: FigureSpec, query: DocQuery, boxes: Mapping[str, PanelBo
             errors.append(f"{slot.object_name!r}: {len(existing)} objects already carry this name (ids {[n.id for n in existing]})")
             continue
         if not slot.legacy_name:
-            errors.append(f"{slot.name!r}: not migrated and no legacy_name to replace")
+            plan.warnings.append(f"{slot.name}: optional layout slot is not in the master yet")
             continue
         all_named = query.named(slot.legacy_name, slot.legacy_kind)
         candidates = [n for n in all_named if effective_visible(n, nodes)]
@@ -896,7 +936,8 @@ def plan_migration(fig: FigureSpec, query: DocQuery, boxes: Mapping[str, PanelBo
 # Verification, backup, reports                                                                                        #
 # ==================================================================================================================== #
 
-def verify_master(client: VectorCraftClient, path: Path, fig: FigureSpec, expected_pdfs: Optional[Mapping[str, Path]] = None, *, sandbox: Optional[Path] = None) -> Dict[str, Any]:
+def verify_master(client: VectorCraftClient, path: Path, fig: FigureSpec, expected_pdfs: Optional[Mapping[str, Path]] = None, *, sandbox: Optional[Path] = None,
+                  inactive_slot_names: Sequence[str] = ()) -> Dict[str, Any]:
     """Check that every slot is one visible linked Placed Document whose file is current (and, optionally, is
     ``expected_pdfs`` / lies inside ``sandbox``), and that no other link of the master is missing."""
     q = query_document(client, path, [SLOT_PREFIX])
@@ -904,6 +945,16 @@ def verify_master(client: VectorCraftClient, path: Path, fig: FigureSpec, expect
     warns: List[str] = []
     slots: Dict[str, Any] = {}
     slot_ids = set()
+    inactive_ids = set()
+    for slot_name in inactive_slot_names:
+        named = q.named(f'{SLOT_PREFIX}{slot_name}')
+        for node in named:
+            inactive_ids.add(node.id)
+            if effective_visible(node, q.nodes):
+                problems.append(f"'slot:{slot_name}' is visible but inactive for this Figure 4 layout")
+        ## END for node in named...
+    ## END for slot_name in inactive_slot_names...
+    slot_ids |= inactive_ids
     for slot in fig.slots:
         named = q.named(slot.object_name)
         if len(named) != 1:
@@ -962,16 +1013,18 @@ def glob_escape(s: str) -> str:
     return re.sub(r'([\[\]\*\?])', r'[\1]', s)
 
 
-def verify_figure(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec) -> Dict[str, Any]:
+def verify_figure(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, separate_laps_pbes_figures: bool = False) -> Dict[str, Any]:
     """Read-only check of one figure as it stands: slots (or, for a static figure, its links), published link, Dropbox conflicts."""
     master = fig.master_file
     if not master.is_file():
         return {'ok': False, 'problems': [f"master '{master.as_posix()}' does not exist"], 'warnings': []}
+    layout_fig = figure_for_fig4_layout(fig, separate_laps_pbes_figures)
+    inactive = fig4_inactive_slot_names(separate_laps_pbes_figures) if fig.key == FIG4_KEY else ()
     if not fig.relinked:  ## static, or on hold (not migrated yet): only its links are checked
         result = verify_master(client, master, FigureSpec(key=fig.key, master=fig.master, inputs=None, slots=(), static=True))
         result.pop('slots', None)
     else:
-        result = verify_master(client, master, fig, sandbox=manifest.sandbox)
+        result = verify_master(client, master, layout_fig, sandbox=manifest.sandbox, inactive_slot_names=inactive)
     result['problems'] = list(result['problems']) + check_published(fig)
     conflicts = conflicted_copies(master)
     if conflicts:
@@ -1044,9 +1097,10 @@ def _report_dir(manifest: Manifest, fig: FigureSpec, action: str) -> Path:
 # Commands                                                                                                             #
 # ==================================================================================================================== #
 
-def status(manifest: Manifest, keys: Optional[Sequence[str]] = None, *, settle_seconds: float = 0.0) -> List[Dict[str, Any]]:
+def status(manifest: Manifest, keys: Optional[Sequence[str]] = None, *, settle_seconds: float = 0.0, separate_laps_pbes_figures: bool = False) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for fig in manifest.select(keys):
+        layout_fig = figure_for_fig4_layout(fig, separate_laps_pbes_figures)
         row: Dict[str, Any] = {'figure': fig.key, 'static': fig.static, 'master': fig.master_file.as_posix(), 'master_exists': fig.master_file.is_file()}
         if fig.note:
             row['note'] = fig.note
@@ -1054,12 +1108,12 @@ def status(manifest: Manifest, keys: Optional[Sequence[str]] = None, *, settle_s
             row['hold'] = fig.hold
         if not fig.static:
             try:
-                choice: Optional[InputsChoice] = select_inputs(fig, settle_seconds=settle_seconds)
+                choice: Optional[InputsChoice] = select_inputs(layout_fig, settle_seconds=settle_seconds)
             except FileNotFoundError as e:
                 choice, row['error'] = None, str(e)
             row['use_inputs'] = choice.folder.name if choice else None
             row['skipped_newer'] = [f'{name}: {why}' for name, why in choice.skipped] if choice else []
-            row['unslotted_in_used'] = unslotted_files(choice.folder, fig) if choice else []
+            row['unslotted_in_used'] = unslotted_files(choice.folder, layout_fig) if choice else []
             row['warnings'] = choice.warnings if choice else []
         rows.append(row)
     ## END for fig in manifest.select(keys)...
@@ -1089,6 +1143,7 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
             settle_seconds: float = 0.0) -> Dict[str, Any]:
     """Replace ``fig``'s embedded panels with linked-PDF slots. Writes ``<master>__LINKED_REVIEW.pdf`` unless ``apply``."""
     assert not fig.static, f'[{fig.key}] is static: nothing to migrate'
+    fig = figure_for_fig4_layout(fig, separate_laps_pbes_figures=True)  ## original Artboard 4 master is the split 2-bar layout
     master = fig.master_file
     choice = select_inputs(fig, date, settle_seconds=settle_seconds)
     folder = choice.folder
@@ -1154,27 +1209,130 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
     return summary
 
 
+def fig4_layout_needs_update(query: DocQuery, separate_laps_pbes_figures: bool) -> bool:
+    """Whether Artboard 4 still shows the other summary layout."""
+    if FIG4_ALL_SUMMARY_SLOT and len(query.named(f'{SLOT_PREFIX}{FIG4_ALL_SUMMARY_SLOT}')) != 1 and (not separate_laps_pbes_figures):
+        return True
+    for slot_name in FIG4_SPLIT_SUMMARY_SLOTS:
+        named = query.named(f'{SLOT_PREFIX}{slot_name}')
+        if len(named) != 1:
+            return True
+        visible = effective_visible(named[0], query.nodes)
+        if separate_laps_pbes_figures != visible:
+            return True
+    ## END for slot_name in FIG4_SPLIT_SUMMARY_SLOTS...
+    all_named = query.named(f'{SLOT_PREFIX}{FIG4_ALL_SUMMARY_SLOT}')
+    if len(all_named) == 1:
+        all_visible = effective_visible(all_named[0], query.nodes)
+        if (not separate_laps_pbes_figures) != all_visible:
+            return True
+    return False
+
+
+def apply_fig4_layout(client: VectorCraftClient, master: Path, dest: Path, *, folder: Path, separate_laps_pbes_figures: bool, pdfs: Mapping[str, Path]) -> Dict[str, Any]:
+    """Show the active Figure 4 summary slots, hide the inactive ones, and fit the artboard."""
+    def _subfn_node_right(node: DocNode) -> float:
+        bounds = node.bounds or {}
+        return float(bounds.get('x', 0.0)) + float(bounds.get('width', 0.0))
+
+
+    q = query_document(client, master, [SLOT_PREFIX])
+    cmds: List[Any] = []
+    created_all = False
+    scatter_nodes = []
+    for slot_name in FIG4_SCATTER_SLOTS:
+        named = q.named(f'{SLOT_PREFIX}{slot_name}')
+        if len(named) != 1:
+            raise ValueError(f"[fig4] missing scatter slot 'slot:{slot_name}'")
+        scatter_nodes.append(named[0])
+    ## END for slot_name in FIG4_SCATTER_SLOTS...
+
+    split_ids = []
+    for slot_name in FIG4_SPLIT_SUMMARY_SLOTS:
+        named = q.named(f'{SLOT_PREFIX}{slot_name}')
+        if len(named) != 1:
+            raise ValueError(f"[fig4] missing split summary slot 'slot:{slot_name}'")
+        split_ids.append(named[0].id)
+    ## END for slot_name in FIG4_SPLIT_SUMMARY_SLOTS...
+
+    all_named = q.named(f'{SLOT_PREFIX}{FIG4_ALL_SUMMARY_SLOT}')
+    if (not separate_laps_pbes_figures) and (len(all_named) == 0):
+        all_pdf = pdfs['Figure 4_SummaryStats_all_perTimeBin']
+        box = panel_box(client, all_pdf)
+        scatter_right = max(_subfn_node_right(n) for n in scatter_nodes)
+        scatter_top = min(float((n.bounds or {}).get('y', 0.0)) for n in scatter_nodes)
+        scatter_bottom = max(float((n.bounds or {}).get('y', 0.0)) + float((n.bounds or {}).get('height', 0.0)) for n in scatter_nodes)
+        panel_w, panel_h = float(box.page_w), float(box.page_h)
+        x = scatter_right + FIG4_LAYOUT_GAP_PT
+        y = scatter_top + max(((scatter_bottom - scatter_top) - panel_h) / 2.0, 0.0)
+        cmds.append(('file.place', {'path': str(all_pdf), 'link': True, 'rect': [x, y, panel_w, panel_h], 'crop': 'crop', 'showImportOptions': False}))
+        created_all = True
+    elif len(all_named) > 1:
+        raise ValueError(f"[fig4] {len(all_named)} objects named 'slot:{FIG4_ALL_SUMMARY_SLOT}'")
+
+    if cmds:
+        placed = client.run(input=master, commands=cmds + [('file.saveCopy', {'path': str(dest)})])
+        placed_ids = _cmd_results(placed)[0].get('ids') or []
+        if not placed_ids:
+            raise RuntimeError('[fig4] file.place did not create slot:F4_all_summary')
+        master = dest
+        q = query_document(client, master, [SLOT_PREFIX])
+        all_named = q.named(f'{SLOT_PREFIX}{FIG4_ALL_SUMMARY_SLOT}')
+        if len(all_named) != 1:
+            client.run(input=master, commands=[('object.setProps', {'ids': placed_ids, 'name': f'{SLOT_PREFIX}{FIG4_ALL_SUMMARY_SLOT}'}), ('file.saveCopy', {'path': str(dest)})])
+            q = query_document(client, dest, [SLOT_PREFIX])
+            all_named = q.named(f'{SLOT_PREFIX}{FIG4_ALL_SUMMARY_SLOT}')
+        master = dest
+
+    cmds = []
+    if created_all and all_named:
+        cmds.append(('object.setProps', {'ids': [all_named[0].id], 'name': f'{SLOT_PREFIX}{FIG4_ALL_SUMMARY_SLOT}', 'visible': True}))
+        cmds.append(('links.placementOptions', {'ids': [all_named[0].id], **TOP_LEFT_100}))
+    cmds.append(('object.setProps', {'ids': split_ids, 'visible': bool(separate_laps_pbes_figures)}))
+    if all_named:
+        cmds.append(('object.setProps', {'ids': [all_named[0].id], 'visible': (not separate_laps_pbes_figures)}))
+        if not separate_laps_pbes_figures:
+            all_pdf = pdfs['Figure 4_SummaryStats_all_perTimeBin']
+            box = panel_box(client, all_pdf)
+            scatter_right = max(_subfn_node_right(n) for n in scatter_nodes)
+            scatter_top = min(float((n.bounds or {}).get('y', 0.0)) for n in scatter_nodes)
+            scatter_bottom = max(float((n.bounds or {}).get('y', 0.0)) + float((n.bounds or {}).get('height', 0.0)) for n in scatter_nodes)
+            panel_w, panel_h = float(box.page_w), float(box.page_h)
+            x = scatter_right + FIG4_LAYOUT_GAP_PT
+            y = scatter_top + max(((scatter_bottom - scatter_top) - panel_h) / 2.0, 0.0)
+            cmds.append(('object.setBounds', {'ids': [all_named[0].id], 'x': x, 'y': y, 'width': panel_w, 'height': panel_h, 'reference': 0}))
+            cmds.append(('links.placementOptions', {'ids': [all_named[0].id], **TOP_LEFT_100}))
+    cmds.append(('artboard.fitToArt', {'index': 0}))
+    cmds.append(('file.saveCopy', {'path': str(dest)}))
+    client.run(input=master, commands=cmds)
+    return {'created_all_summary': created_all, 'separate_laps_pbes_figures': separate_laps_pbes_figures}
+
+
 def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, date: Optional[str] = None, dry_run: bool = False, rebuild_pdfs: bool = False,
-           settle_seconds: float = 0.0) -> Dict[str, Any]:
+           settle_seconds: float = 0.0, separate_laps_pbes_figures: bool = False) -> Dict[str, Any]:
     """Relink every slot of ``fig`` to the chosen dated inputs folder, verify, back up, swap, report.
 
     A figure whose slots already link those very files, all current, is left untouched (``result: up-to-date``).
+    Figure 4 also switches between the split 2-bar layout and the combined 4-bar layout.
     """
     assert fig.relinked, f'[{fig.key}] is ' + (f'on hold: {fig.hold}' if fig.hold else 'static: nothing to update')
+    layout_fig = figure_for_fig4_layout(fig, separate_laps_pbes_figures)
     master = fig.master_file
-    choice = select_inputs(fig, date, settle_seconds=settle_seconds)
+    choice = select_inputs(layout_fig, date, settle_seconds=settle_seconds)
     folder = choice.folder
     assert_inside(folder, manifest.sandbox, f'[{fig.key}] inputs folder')
     q = query_document(client, master, [SLOT_PREFIX])
     slot_ids: Dict[str, Any] = {}
     problems: List[str] = []
-    for slot in fig.slots:
+    for slot in layout_fig.slots:
         named = q.named(slot.object_name)
+        if (fig.key == FIG4_KEY) and (slot.name == FIG4_ALL_SUMMARY_SLOT) and (len(named) == 0):
+            continue
         if len(named) != 1:
             problems.append(f"{slot.object_name!r}: {len(named)} objects (run `migrate` first?)")
         else:
             slot_ids[slot.name] = named[0].id
-    ## END for slot in fig.slots...
+    ## END for slot in layout_fig.slots...
     if problems:
         raise ValueError(f"[{fig.key}] master '{master.as_posix()}' is not ready: {problems}")
     ## Never step back automatically: when the newest usable folder is older than what the slots already show (e.g. today's
@@ -1184,30 +1342,39 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
         return {'figure': fig.key, 'tree': manifest.tree, 'master': master.as_posix(), 'inputs': folder.as_posix(), 'result': 'kept',
                 'input_warnings': choice.warnings + [f"slots already link inputs from {max(linked_dates)}, newer than the newest usable folder {folder.name}: master left as is"],
                 'skipped_newer_inputs': [f'{n}: {w}' for n, w in choice.skipped]}
-    pdf_actions = {s.file: ensure_panel_pdf(client, folder, s.file, dry_run=dry_run, rebuild=rebuild_pdfs) for s in fig.slots}
+    pdf_actions = {s.file: ensure_panel_pdf(client, folder, s.file, dry_run=dry_run, rebuild=rebuild_pdfs) for s in layout_fig.slots}
     pdfs = {stem: p for stem, (p, _a) in pdf_actions.items()}
     before_bounds = {name: q.nodes[nid].bounds for name, nid in slot_ids.items()}
     summary: Dict[str, Any] = {'figure': fig.key, 'tree': manifest.tree, 'master': master.as_posix(), 'inputs': folder.as_posix(), 'input_warnings': choice.warnings,
                                'skipped_newer_inputs': [f'{n}: {w}' for n, w in choice.skipped], 'pdfs': {k: a for k, (_p, a) in pdf_actions.items()},
-                               'relink': {s.name: pdfs[s.file].as_posix() for s in fig.slots}, 'unslotted_inputs': unslotted_files(folder, fig)}
+                               'relink': {s.name: pdfs[s.file].as_posix() for s in layout_fig.slots}, 'unslotted_inputs': unslotted_files(folder, layout_fig),
+                               'separate_laps_pbes_figures': separate_laps_pbes_figures if fig.key == FIG4_KEY else None}
     if dry_run:
         summary['result'] = 'dry-run'
         return summary
-    summary['panels'] = {s.name: file_fingerprint(pdfs[s.file]) for s in fig.slots}
+    summary['panels'] = {s.name: file_fingerprint(pdfs[s.file]) for s in layout_fig.slots}
 
-    current = all(_norm_path((q.link_of(slot_ids[s.name]) or {}).get('path')) == _norm_path(pdfs[s.file]) and q.check_status_of(slot_ids[s.name]) == 'ok' for s in fig.slots)
-    if current and all(a == 'existing' for _p, a in pdf_actions.values()):
+    current = all((s.name in slot_ids) and (_norm_path((q.link_of(slot_ids[s.name]) or {}).get('path')) == _norm_path(pdfs[s.file])) and (q.check_status_of(slot_ids[s.name]) == 'ok') for s in layout_fig.slots)
+    layout_current = (fig.key != FIG4_KEY) or (not fig4_layout_needs_update(q, separate_laps_pbes_figures))
+    if current and layout_current and all(a == 'existing' for _p, a in pdf_actions.values()):
         summary['result'] = 'up-to-date'
         return summary
 
     tmp = master.parent.joinpath(f'.{master.stem}.updating.pdf')
+    layout_tmp: Optional[Path] = master.parent.joinpath(f'.{master.stem}.layout.pdf')
     try:
-        paths = [{'ids': [slot_ids[s.name]], 'path': str(pdfs[s.file])} for s in fig.slots]
+        relink_slots = [s for s in layout_fig.slots if s.name in slot_ids]
+        paths = [{'ids': [slot_ids[s.name]], 'path': str(pdfs[s.file])} for s in relink_slots]
         options = {name: placement_options_for(before_bounds[name], q.link_of(nid)) for name, nid in slot_ids.items()}
         summary['placement'] = options
         client.run(input=master, commands=[('links.placementOptions', {'ids': [slot_ids[name]], **opts}) for name, opts in options.items()]
-                   + [('links.relink', {'paths': paths, 'scope': 'each'}), ('file.saveCopy', {'path': str(tmp)})])
-        verification = verify_master(client, tmp, fig, expected_pdfs=pdfs, sandbox=manifest.sandbox)
+                   + ([('links.relink', {'paths': paths, 'scope': 'each'})] if paths else []) + [('file.saveCopy', {'path': str(tmp)})])
+        if fig.key == FIG4_KEY:
+            summary['layout'] = apply_fig4_layout(client, tmp, layout_tmp, folder=folder, separate_laps_pbes_figures=separate_laps_pbes_figures, pdfs=pdfs)
+            os.replace(layout_tmp, tmp)
+            layout_tmp = None
+        verification = verify_master(client, tmp, layout_fig, expected_pdfs=pdfs, sandbox=manifest.sandbox,
+                                     inactive_slot_names=(fig4_inactive_slot_names(separate_laps_pbes_figures) if fig.key == FIG4_KEY else ()))
         moved = {}
         for name, info in verification['slots'].items():
             b0, b1 = before_bounds.get(name), info.get('bounds')
@@ -1231,6 +1398,8 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     finally:
         if tmp.exists():
             tmp.unlink()
+        if layout_tmp is not None and Path(layout_tmp).exists():
+            Path(layout_tmp).unlink()
     return summary
 
 
@@ -1311,7 +1480,8 @@ def _print_windows_folder_link(folder: Path) -> str:
     return uri
 
 
-def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSpec], *, date: Optional[str] = None, rebuild_pdfs: bool = False, settle_seconds: float = 0.0, out_date: Optional[str] = None, previews: bool = False, out_dir: Optional[Path] = None) -> Dict[str, Any]:
+def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSpec], *, date: Optional[str] = None, rebuild_pdfs: bool = False, settle_seconds: float = 0.0, out_date: Optional[str] = None, previews: bool = False, out_dir: Optional[Path] = None,
+          separate_laps_pbes_figures: bool = False) -> Dict[str, Any]:
     """Update every non-static figure, verify all, and write each finished master to ``<final_dir>/<date>/``.
 
     The ``_final`` copy has its linked panels embedded so VectorCraft draws vectors; the master stays linked.
@@ -1325,8 +1495,8 @@ def build(client: VectorCraftClient, manifest: Manifest, figs: Sequence[FigureSp
         r: Dict[str, Any] = {'static': fig.static, 'hold': fig.hold, 'master': fig.master_file.as_posix(), 'published': fig.published_name}
         try:
             if fig.relinked:
-                r['update'] = update(client, manifest, fig, date=date, rebuild_pdfs=rebuild_pdfs, settle_seconds=settle_seconds)
-            r['verify'] = verify_figure(client, manifest, fig)
+                r['update'] = update(client, manifest, fig, date=date, rebuild_pdfs=rebuild_pdfs, settle_seconds=settle_seconds, separate_laps_pbes_figures=separate_laps_pbes_figures)
+            r['verify'] = verify_figure(client, manifest, fig, separate_laps_pbes_figures=separate_laps_pbes_figures)
             r['ok'] = bool(r['verify']['ok'])
         except Exception as e:  # report every figure, then fail
             r['ok'], r['error'] = False, f'{type(e).__name__}: {e}'
@@ -1377,12 +1547,14 @@ NOTEBOOK_FIGURE_KEYS: Dict[str, str] = {
 }
 
 
-def build_from_notebook(figure_names: Optional[Sequence[str]], *, date: str, out_dir: Optional[Path] = None, sync: bool = True, rebuild_pdfs: bool = True, previews: bool = False, force: bool = False, manifest_path: Optional[Path] = None) -> Dict[str, Any]:
+def build_from_notebook(figure_names: Optional[Sequence[str]], *, date: str, out_dir: Optional[Path] = None, sync: bool = True, rebuild_pdfs: bool = True, previews: bool = False, force: bool = False, manifest_path: Optional[Path] = None,
+                        figures_config_dict: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Relink testing-tree masters for notebook figure names and write embedded finals.
 
     ``figure_names`` uses the notebook labels (``Figure 4``, ``Figure S8``, ...). ``None`` selects every mapped figure.
     Names with no manifest entry (``Figure S9``) are skipped. Held figures are exported as they stand, without relinking.
     Finals go to ``figures/_final/<date>/`` unless ``out_dir`` is set. Dropbox inputs are copied into the testing tree first when ``sync`` is true.
+    ``figures_config_dict`` is the same Figure 4 config passed to ``FigureS8.main_all_figs``; ``separate_laps_pbes_figures`` selects the split or 4-bar Artboard 4 layout.
     """
     names = list(NOTEBOOK_FIGURE_KEYS) if figure_names is None else list(figure_names)
     keys: List[str] = []
@@ -1401,7 +1573,9 @@ def build_from_notebook(figure_names: Optional[Sequence[str]], *, date: str, out
         sync_testing_tree_from_dropbox(manifest.sandbox)
     ensure_gui_closed(force)
     client = VectorCraftClient()
-    return build(client, manifest, manifest.select(keys), date=date, rebuild_pdfs=rebuild_pdfs, previews=previews, out_dir=out_dir, out_date=date)
+    separate_laps_pbes_figures = resolve_separate_laps_pbes_figures(figures_config_dict, default=False)
+    return build(client, manifest, manifest.select(keys), date=date, rebuild_pdfs=rebuild_pdfs, previews=previews, out_dir=out_dir, out_date=date,
+                 separate_laps_pbes_figures=separate_laps_pbes_figures)
 
 
 # ==================================================================================================================== #
@@ -1434,13 +1608,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument('--no-sync', action='store_true', help='skip refreshing the testing tree from Dropbox before update/build (default is to sync)')
     parser.add_argument('--previews', action='store_true', help='build: also write a 330 ppi PNG beside each finished PDF (default: off)')
     parser.add_argument('--out-dir', type=Path, default=None, help='build: folder for embedded finals (default: <tree>/_final/<today>)')
+    parser.add_argument('--separate-laps-pbes-figures', dest='separate_laps_pbes_figures', action='store_true', default=False,
+                        help='Figure 4: use the split Laps/PBEs 2-bar summary layout (default: combined 4-bar)')
+    parser.add_argument('--no-separate-laps-pbes-figures', dest='separate_laps_pbes_figures', action='store_false',
+                        help='Figure 4: use the combined 4-bar summary layout (default)')
     args = parser.parse_args(argv)
 
     manifest = load_manifest(args.manifest, tree=args.tree)
     settle = max(0.0, args.settle_minutes) * 60.0
     figs = manifest.select(args.figures)
     if args.command == 'status':
-        _print(status(manifest, args.figures, settle_seconds=settle))
+        _print(status(manifest, args.figures, settle_seconds=settle, separate_laps_pbes_figures=args.separate_laps_pbes_figures))
         return 0
     client = VectorCraftClient()
     if args.command == 'layers':
@@ -1454,7 +1632,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ## END for fig in figs...
         return 0
     if args.command == 'verify':
-        out = {fig.key: verify_figure(client, manifest, fig) for fig in figs}
+        out = {fig.key: verify_figure(client, manifest, fig, separate_laps_pbes_figures=args.separate_laps_pbes_figures) for fig in figs}
         _print(out)
         return 0 if all(v['ok'] for v in out.values()) else 1
     if args.command in ('update', 'build') and not args.no_sync and manifest.tree == 'testing':
@@ -1470,7 +1648,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.dry_run:
             sys.stderr.write('build has no --dry-run; use `update --dry-run` and `verify`\n')
             return 2
-        summary = build(client, manifest, figs, date=args.date, rebuild_pdfs=args.rebuild_pdfs, settle_seconds=settle, previews=args.previews, out_dir=args.out_dir)
+        summary = build(client, manifest, figs, date=args.date, rebuild_pdfs=args.rebuild_pdfs, settle_seconds=settle, previews=args.previews, out_dir=args.out_dir,
+                        separate_laps_pbes_figures=args.separate_laps_pbes_figures)
         brief = {}
         for k, r in summary['figures'].items():
             result = (r.get('update') or {}).get('result') or ('static' if r['static'] else ('on hold' if r['hold'] else None))
@@ -1490,7 +1669,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if args.command == 'migrate':
                 result = migrate(client, manifest, fig, date=args.date, apply=args.apply, dry_run=args.dry_run, rebuild_pdfs=args.rebuild_pdfs, settle_seconds=settle)
             else:
-                result = update(client, manifest, fig, date=args.date, dry_run=args.dry_run, rebuild_pdfs=args.rebuild_pdfs, settle_seconds=settle)
+                result = update(client, manifest, fig, date=args.date, dry_run=args.dry_run, rebuild_pdfs=args.rebuild_pdfs, settle_seconds=settle,
+                                separate_laps_pbes_figures=args.separate_laps_pbes_figures)
             _print(result)
         except Exception as e:  # report every figure, then fail
             failed += 1
