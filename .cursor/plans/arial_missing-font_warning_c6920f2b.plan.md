@@ -13,7 +13,7 @@ todos:
     status: completed
   - id: reexport-note
     content: After the code change, re-export the affected panels and rebuild LinkedFigures finals so Illustrator no longer sees DejaVu Sans
-    status: in_progress
+    status: cancelled
 isProject: false
 ---
 

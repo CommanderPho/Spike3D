@@ -145,6 +145,8 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-21 --shuffle
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --phases 012 ## clean run
 ## Quiet generate (default): prints the Chain status bash line plus ERROR/WARN. Restore the previous verbose generate log:
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-23 --tbin 0.025 --phases 2 --shuffles 256 --debug_print
+## Pipeline function-level profiling (off unless --profiling is passed):
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-23 --tbin 0.025 --phases 2 --profiling
 
 ## Versioned session pickles (canonical stems stay in place; a later clean run can overwrite them while this snapshot is reused):
 ## After phases have finished and canonical loadedSessPickle + output/global_computation_results{suffix}{tbin}.pkl exist:
@@ -226,7 +228,7 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-22 --compute
 
 """
 
-# --date / --computer set BATCH_DATE_TO_USE; --tbin / --phases / --shuffles / --only / --override-set / --git-pull / --globus-transfer / --debug_print used later
+# --date / --computer set BATCH_DATE_TO_USE; --tbin / --phases / --shuffles / --only / --override-set / --git-pull / --globus-transfer / --debug_print / --profiling used later
 # e.g. ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-18 --computer Apogee
 _cli_parser = argparse.ArgumentParser(add_help=False)
 _cli_parser.add_argument('--date', type=str, default=datetime.now().strftime('%Y-%m-%d'), help='Batch day date YYYY-MM-DD used in BATCH_DATE_TO_USE. Default: today')
@@ -245,8 +247,10 @@ _cli_parser.add_argument('--make-versioned-results', type=str, default=None, hel
 _cli_parser.add_argument('--use-versioned-results', type=str, default=None, help='Load and save session pickles as {stem}_NAME.pkl (the snapshot from --make-versioned-results) so a concurrent clean run can overwrite the canonical stems.')
 _cli_parser.add_argument('--print-all-versioned-results', action='store_true', help='Print every named session pickle snapshot for the included sessions (Turbo + scratch on GL when applicable), then exit. Does not stage, copy, or generate scripts.')
 _cli_parser.add_argument('--debug_print', action='store_true', help='Verbose generate/stage/submit logs (TIMING, scratch stage, destination summary, per-session sbatch). Default: quiet; prints the Chain status bash line plus ERROR/WARN.')
+_cli_parser.add_argument('--profiling', action='store_true', help='Enable pipeline function-level profiling for generated session jobs. Default: off (no profiler start, no profile files).')
 _cli_args, _ = _cli_parser.parse_known_args()
 debug_print = bool(_cli_args.debug_print)
+_enable_pipeline_profiling: bool = bool(_cli_args.profiling)
 _make_versioned_results_name: Optional[str] = _cli_args.make_versioned_results
 _use_versioned_results_name: Optional[str] = _cli_args.use_versioned_results
 _print_all_versioned_results: bool = bool(_cli_args.print_all_versioned_results)
@@ -268,7 +272,7 @@ if bool(_cli_args.globus_include_session_files) and (not bool(_cli_args.globus_t
 BATCH_DAY_DATE: str = _cli_args.date
 BATCH_DATE_TO_USE = f'{BATCH_DAY_DATE}_{_cli_args.computer}' # used for filenames throught the notebook
 _batch_host_suffix: str = BATCH_DATE_TO_USE[len(BATCH_DAY_DATE):] if BATCH_DATE_TO_USE.startswith(BATCH_DAY_DATE) else f'_{BATCH_DATE_TO_USE}'
-_dprint(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --git-pull={bool(_cli_args.git_pull)} --globus-transfer={_enable_globus_transfer} --globus-include-session-files={_globus_include_session_files} --make-versioned-results={_make_versioned_results_name!r} --use-versioned-results={_use_versioned_results_name!r} --print-all-versioned-results={_print_all_versioned_results} --debug_print={debug_print} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
+_dprint(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --git-pull={bool(_cli_args.git_pull)} --globus-transfer={_enable_globus_transfer} --globus-include-session-files={_globus_include_session_files} --make-versioned-results={_make_versioned_results_name!r} --use-versioned-results={_use_versioned_results_name!r} --print-all-versioned-results={_print_all_versioned_results} --debug_print={debug_print} --profiling={_enable_pipeline_profiling} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
 
 # ==================================================================================================================== #
 # GL Turbo->Scratch workaround (set FORCE_SCRATCH_WRITES=False / comment out when Turbo is R/W again)                   #
@@ -1157,6 +1161,7 @@ for active_phase in phases_to_generate:
                                    create_slurm_scripts=(batch_execution_target == 'slurm'),
                                    create_non_slurm_bash_scripts=(batch_execution_target == 'linux_standalone'),
                                    should_generate_run_scripts=(not active_phase.is_figure_phase), should_generate_figure_scripts=active_phase.is_figure_phase, should_generate_run_notebooks=(not active_phase.is_figure_phase), should_create_vscode_workspace=True,
+                                   should_use_pipeline_profiling=_enable_pipeline_profiling,
     ))
     _dprint(f'job_suffix: "{current_job_suffix}"')
     _dprint(f'phase_custom_user_completion_function_override_kwargs: {_phase_kwarg_overrides}')

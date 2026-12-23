@@ -21,7 +21,7 @@ Usage (on remote, e.g. Great Lakes)::
 
     # Apply
     python PostBatchCopyResults.py --run-main --execute
-    python PostBatchCopyResults.py --run-copy-sess-files --execute --session-file-glob 'loadedSessPickle*.pkl'
+    python PostBatchCopyResults.py --run-copy-sess-files --session-file-glob 'loadedSessPickle*.pkl'  --execute
     python PostBatchCopyResults.py --run-copy-sess-inst-fr --execute
     python PostBatchCopyResults.py --run-copy-scratch-to-turbo --execute
     python PostBatchCopyResults.py --all --execute
@@ -64,6 +64,8 @@ IPython to Avoid High Import Costs:
 
 
     ## your commands here:
+    pbcr.main(['--run-copy-scratch-to-turbo'])
+
     pbcr.main(['--run-copy-scratch-to-turbo', '--scratch-to-turbo-collected-outputs-only', '--result-date', '2026-11-11'])
 
     ## clean-old-files on Scratch (GL) — dry-run by default; add '--execute' to apply
