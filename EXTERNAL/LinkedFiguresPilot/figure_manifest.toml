@@ -141,9 +141,10 @@ purge_hidden_containing = [".svg", ".vectorcraft"]
   name = "F4_all_summary"
   file = "Figure 4_SummaryStats_all_perTimeBin"
 
-  # Saved from the Dropbox Artboard 4 helper arrows (rotation 180°). `update`/`build` place printable copies on Layer 2.
+  # Saved from the hand-placed Artboard 4 helper arrows (rotation 180°). `update`/`build` place the exported SVG copies on Layer 2.
   [[figure.overlay]]
   name = "Fig4a_ShortLongArrowAxis_y"
+  file = "overlays/fig4/Fig4a_ShortLongArrowAxis_y.svg"
   x = 329.6570829146371
   y = 28.69465443605324
   width = 6.519012451171875
@@ -153,6 +154,7 @@ purge_hidden_containing = [".svg", ".vectorcraft"]
 
   [[figure.overlay]]
   name = "Fig4b_ShortLongArrowAxis_y"
+  file = "overlays/fig4/Fig4b_ShortLongArrowAxis_y.svg"
   x = 329.48107278280116
   y = 178.18401091864
   width = 6.519012451171875

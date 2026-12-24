@@ -182,6 +182,7 @@ class OverlaySpec:
     height: float
     layer: str = 'Layer 2'  ## printable layer that holds the placed copy
     source_name: str = 'ShortLongArrowAxis_y'  ## in-master art duplicated when the named overlay is missing
+    file: Optional[Path] = None  ## SVG exported from the hand-placed master; preferred source when the named overlay is missing
 
 
 @dataclass(frozen=True)
@@ -454,7 +455,8 @@ def parse_manifest(data: Mapping[str, Any], *, path: Path, tree: Optional[str] =
         static = bool(fig.get('static', False))
         slots = tuple(SlotSpec(name=str(s['name']), file=str(s['file']), legacy_name=s.get('legacy_name'), legacy_kind=s.get('legacy_kind')) for s in (fig.get('slot') or []))
         overlays = tuple(OverlaySpec(name=str(o['name']), x=float(o['x']), y=float(o['y']), width=float(o['width']), height=float(o['height']),
-                                     layer=str(o.get('layer') or FIG4_OVERLAY_LAYER), source_name=str(o.get('source_name') or FIG4_OVERLAY_SOURCE_NAME))
+                                     layer=str(o.get('layer') or FIG4_OVERLAY_LAYER), source_name=str(o.get('source_name') or FIG4_OVERLAY_SOURCE_NAME),
+                                     file=_resolve_rel(root, str(o['file'])) if o.get('file') else None)
                          for o in (fig.get('overlay') or []))
         assert slots or static, f"figure {key!r} has no [[figure.slot]] entries (mark it `static = true` if it has no generated panels)"
         assert not (static and slots), f"figure {key!r} is static but lists slots"
@@ -1564,13 +1566,28 @@ def apply_fig4_overlays(client: VectorCraftClient, master: Path, dest: Path, ove
         layers = q.named(overlay.layer, 'Layer') or q.named(overlay.layer)
         if len(layers) != 1:
             raise ValueError(f"[fig4] expected 1 '{overlay.layer}' layer, found {len(layers)}")
-        source = pick_fig4_overlay_source(q, overlay)
-        copied = _cmd_results(client.run(input=master, commands=[('layer.move', {'ids': [source.id], 'target': layers[0].id, 'place': 'inside', 'copy': True}),
-                                                                ('file.saveCopy', {'path': str(dest)})]))[0] or {}
-        new_ids = list(copied.get('ids') or [])
+        if overlay.file is not None:
+            if not overlay.file.is_file():
+                raise FileNotFoundError(f"[fig4] overlay art '{overlay.file.as_posix()}' is missing")
+            placed_art = _cmd_results(client.run(input=master, commands=[('file.place', {'path': str(overlay.file), 'link': False}),
+                                                                        ('file.saveCopy', {'path': str(dest)})]))[0] or {}
+            new_ids = list(placed_art.get('ids') or [])
+        else:
+            source = pick_fig4_overlay_source(q, overlay)
+            copied = _cmd_results(client.run(input=master, commands=[('layer.move', {'ids': [source.id], 'target': layers[0].id, 'place': 'inside', 'copy': True}),
+                                                                    ('file.saveCopy', {'path': str(dest)})]))[0] or {}
+            new_ids = list(copied.get('ids') or [])
         if len(new_ids) != 1:
-            raise RuntimeError(f"[fig4] copy of '{overlay.source_name}' for '{overlay.name}' returned ids {new_ids}")
-        client.run(input=dest, commands=[('object.setProps', {'ids': new_ids, 'name': overlay.name, 'visible': True}), ('file.saveCopy', {'path': str(dest)})])
+            raise RuntimeError(f"[fig4] could not create overlay '{overlay.name}': ids {new_ids}")
+        q = query_document(client, dest, needles)
+        extras = [n.id for n in q.named(overlay.name) if n.id not in new_ids]
+        rename_cmds: List[Any] = []
+        if extras:
+            rename_cmds.append(('object.setProps', {'ids': extras, 'name': f'{overlay.name}_art'}))
+        rename_cmds.extend([('object.setProps', {'ids': new_ids, 'name': overlay.name, 'visible': True}),
+                            ('layer.move', {'ids': new_ids, 'target': layers[0].id, 'place': 'inside'}),
+                            ('file.saveCopy', {'path': str(dest)})])
+        client.run(input=dest, commands=rename_cmds)
         master = dest
         q = query_document(client, master, needles)
         created.append(overlay.name)
@@ -1586,11 +1603,15 @@ def apply_fig4_overlays(client: VectorCraftClient, master: Path, dest: Path, ove
         if len(layers) != 1:
             raise ValueError(f"[fig4] expected 1 '{overlay.layer}' layer, found {len(layers)}")
         node = named[0]
+        bounds = node.bounds or {}
         if not overlay_on_layer(node, q, overlay.layer):
             cmds.append(('layer.move', {'ids': [node.id], 'target': layers[0].id, 'place': 'inside'}))
         cmds.append(('object.setProps', {'ids': [node.id], 'visible': True, 'locked': False}))
-        cmds.append(('select.set', {'ids': [node.id]}))
-        cmds.append(('object.setBounds', {'x': overlay.x, 'y': overlay.y, 'width': overlay.width, 'height': overlay.height, 'reference': 0}))
+        ## 180° groups keep their unrotated origin, so object.setBounds shifts them by width/height. Move by the visual bounds instead.
+        dx = overlay.x - float(bounds.get('x', 0.0))
+        dy = overlay.y - float(bounds.get('y', 0.0))
+        if (abs(dx) > BOUNDS_TOLERANCE_PT) or (abs(dy) > BOUNDS_TOLERANCE_PT):
+            cmds.append(('object.move', {'ids': [node.id], 'dx': dx, 'dy': dy}))
         placed.append(overlay.name)
     ## END for overlay in overlays...
     cmds.append(('file.saveCopy', {'path': str(dest)}))

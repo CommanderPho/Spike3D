@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="0.09054in" height="1.082in" viewBox="0 0 6.519 77.917">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="3.164" y1="64.686" x2="3.164" y2="39.279" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0091ff"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="3.164" y1="14.17" x2="3.164" y2="39.577" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e20000"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.5"/>
+    </linearGradient>
+    <clipPath id="clip-path-1">
+      <path d="M6.342 77.917 L0 77.917 L0 65.99 L6.342 65.99 Z"/>
+    </clipPath>
+    <clipPath id="clip-path-2">
+      <path d="M6.519 12.815 L0.176 12.815 L0.176 0 L6.519 0 Z"/>
+    </clipPath>
+  </defs>
+  <title>Artboard 4.pdf</title>
+  <g>
+    <g>
+      <polygon points="4.952,57.969 3.165,64.15 1.378,57.969 2.867,57.969 2.867,39.427 3.463,39.427 3.463,57.969" fill="#000000"/>
+      <polygon points="5.15,57.82 3.164,64.686 1.179,57.82 2.718,57.82 2.718,39.279 3.611,39.279 3.611,57.82" fill="url(#linear-gradient-1)" fill-rule="evenodd"/>
+      <polygon points="5.15,57.82 3.165,64.686 1.18,57.82 2.718,57.82 2.718,39.278 3.612,39.278 3.612,57.82" fill="none" stroke="#000000" stroke-width="0.298" stroke-linecap="square"/>
+      <polygon points="4.952,20.886 3.165,14.705 1.378,20.886 2.867,20.886 2.867,39.428 3.463,39.428 3.463,20.886" fill="#000000"/>
+      <polygon points="5.15,21.035 3.164,14.17 1.179,21.035 2.718,21.035 2.718,39.577 3.611,39.577 3.611,21.035" fill="url(#linear-gradient-2)" fill-rule="evenodd"/>
+      <polygon points="5.15,21.035 3.165,14.169 1.18,21.035 2.718,21.035 2.718,39.577 3.612,39.577 3.612,21.035" fill="none" stroke="#000000" stroke-width="0.298" stroke-linecap="square"/>
+      <rect x="1.079" y="38.832" width="4.17" height="1.191" fill="#000000" fill-rule="evenodd"/>
+      <g clip-path="url(#clip-path-1)">
+        <text transform="matrix(0 1 -1 0 1.741 65.99)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="5.361" fill="#0091ff"><tspan x="0" y="0">Long</tspan></text>
+      </g>
+      <g clip-path="url(#clip-path-2)">
+        <text transform="matrix(0 1 -1 0 1.918 0)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="5.361" fill="#e20000"><tspan x="0" y="0">Short</tspan></text>
+      </g>
+    </g>
+  </g>
+</svg>
