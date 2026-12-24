@@ -1,6 +1,7 @@
 # Generated reports and leftover local copies: large, private, and not part of the Spike3D code tree
 figures/
 overlays/
+_final/
 reports/
 _sync_log.json
 __pycache__/

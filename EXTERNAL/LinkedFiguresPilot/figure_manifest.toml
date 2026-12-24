@@ -15,7 +15,8 @@
 # under UneditedSources/. `published` is only needed when the paper name differs from `master`.
 #
 # Per figure:
-#   master, inputs        paths in the tree
+#   master                path in the chosen tree
+#   inputs                path under inputs_root (the paper Figures folder)
 #   published             the name the paper uses, when it is not `master` (checked to lead to the master)
 #   static = true         no generated panels: only verified and exported by `build`
 #   hold = "<why>"        slots are defined but not relinked yet (a layout/content decision is pending); `build`
