@@ -527,6 +527,33 @@ def panel_source(folder: Path, stem: str) -> Optional[Path]:
     return None
 
 
+def path_inside(path: Any, root: Path) -> bool:
+    """Whether ``path`` resolves to ``root`` or a file/folder inside it."""
+    try:
+        real, box = Path(str(path)).resolve(), Path(root).resolve()
+    except OSError:
+        return False
+    return (real == box) or (box in real.parents)
+
+
+def newest_folder_with_panel(inputs: Optional[Path], stem: str, *, prefer: Optional[Path] = None) -> Optional[Path]:
+    """Newest dated Inputs folder that still has ``stem``, checking ``prefer`` first."""
+    folders: List[Path] = []
+    if prefer is not None:
+        folders.append(prefer)
+    folders.extend(dated_input_folders(inputs))
+    seen = set()
+    for folder in folders:
+        key = _norm_path(folder)
+        if key in seen:
+            continue
+        seen.add(key)
+        if panel_source(folder, stem) is not None:
+            return folder
+    ## END for folder in folders...
+    return None
+
+
 def missing_slot_files(folder: Path, fig: FigureSpec) -> List[str]:
     return [s.file for s in fig.slots if panel_source(folder, s.file) is None]
 
@@ -1186,6 +1213,17 @@ def verify_master(client: VectorCraftClient, path: Path, fig: FigureSpec, expect
             inactive_ids.add(node.id)
             if effective_visible(node, q.nodes):
                 problems.append(f"[{fig.key}] 'slot:{slot_name}' is visible but inactive for this layout")
+            link = q.link_of(node.id) or {}
+            status = q.check_status_of(node.id)
+            if not link.get('path'):
+                problems.append(f"[{fig.key}] inactive 'slot:{slot_name}' is not linked")
+            elif status == 'missing':
+                problems.append(f"[{fig.key}] inactive 'slot:{slot_name}' link is missing: '{link.get('path')}'")
+            if (sandbox is not None) and link.get('path'):
+                try:
+                    assert_inside(Path(str(link.get('path'))), sandbox, f"inactive 'slot:{slot_name}' link")
+                except SandboxError as e:
+                    problems.append(str(e))
         ## END for node in named...
     ## END for slot_name in inactive_slot_names...
     slot_ids |= inactive_ids
@@ -1293,11 +1331,25 @@ def backup_master(fig: FigureSpec, *, tag: str) -> Path:
     return dst
 
 
+def replace_with_retry(src: Path, dst: Path, *, attempts: int = 12, delay_s: float = 0.25) -> None:
+    """``os.replace`` with a short retry: Dropbox or VectorCraft can keep a just-written PDF locked on Windows."""
+    last: Optional[BaseException] = None
+    for _attempt in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as e:
+            last = e
+            time.sleep(delay_s)
+    ## END for _attempt in range(attempts)...
+    raise last
+
+
 def swap_into_place(tmp: Path, fig: FigureSpec) -> Path:
     """Replace the master's real file (never a symlink that leads to it) with ``tmp``; return the real file."""
     real = fig.master_file
     assert tmp.parent.resolve() == real.parent, f"'{tmp}' must be beside '{real}' so the swap is one rename"
-    os.replace(tmp, real)
+    replace_with_retry(tmp, real)
     return real
 
 
@@ -2192,7 +2244,8 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     keep_newer_links = date is None and linked_dates and folder.name < max(linked_dates)
     overlays_need_update = (fig.key == FIG4_KEY) and fig4_overlay_needs_update(q, layout_fig.overlays)
     letters_need_update = (fig.key == FIG4_KEY) and fig4_letters_need_update(client, master)
-    if keep_newer_links and (not overlays_need_update) and (not letters_need_update):
+    stale_export_links = [row for row in q.links if row.get('linked') and row.get('path') and (not path_inside(row.get('path'), manifest.inputs_root))]
+    if keep_newer_links and (not overlays_need_update) and (not letters_need_update) and (not stale_export_links):
         return {'figure': fig.key, 'tree': manifest.tree, 'master': master.as_posix(), 'inputs': folder.as_posix(), 'result': 'kept',
                 'input_warnings': choice.warnings + [f"slots already link inputs from {max(linked_dates)}, newer than the newest usable folder {folder.name}: master left as is"],
                 'skipped_newer_inputs': [f'{n}: {w}' for n, w in choice.skipped]}
@@ -2200,13 +2253,49 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
         folder = Path(fig.inputs).joinpath(max(linked_dates))
     pdf_actions = {s.file: ensure_panel_pdf(client, folder, s.file, dry_run=dry_run, rebuild=rebuild_pdfs) for s in layout_fig.slots}
     pdfs = {stem: p for stem, (p, _a) in pdf_actions.items()}
+    leftover_relink: Dict[Any, Path] = {}
+    leftover_names: Dict[Any, str] = {}
+    if fig.inputs:
+        active_slot_names = {s.name for s in layout_fig.slots}
+        claimed_ids = set(slot_ids.values())
+        for slot in fig.slots:
+            if slot.name in active_slot_names:
+                continue
+            named = q.named(slot.object_name)
+            if len(named) != 1:
+                continue
+            src_folder = newest_folder_with_panel(fig.inputs, slot.file, prefer=folder)
+            if src_folder is None:
+                continue
+            pdf_path, action = ensure_panel_pdf(client, src_folder, slot.file, dry_run=dry_run, rebuild=rebuild_pdfs)
+            leftover_relink[named[0].id] = pdf_path
+            leftover_names[named[0].id] = slot.name
+            claimed_ids.add(named[0].id)
+            pdf_actions[f'inactive:{slot.file}'] = (pdf_path, action)
+        ## END for slot in fig.slots...
+        for row in q.links:
+            nid = row.get('id')
+            path = row.get('path')
+            if (not row.get('linked')) or (nid in claimed_ids) or (not path) or path_inside(path, manifest.inputs_root):
+                continue
+            stem = Path(str(path)).stem
+            src_folder = newest_folder_with_panel(fig.inputs, stem, prefer=folder)
+            if src_folder is None:
+                continue
+            pdf_path, action = ensure_panel_pdf(client, src_folder, stem, dry_run=dry_run, rebuild=rebuild_pdfs)
+            leftover_relink[nid] = pdf_path
+            leftover_names[nid] = str(row.get('name') or stem)
+            pdf_actions[f'leftover:{stem}'] = (pdf_path, action)
+        ## END for row in q.links...
+
     before_bounds = {name: q.nodes[nid].bounds for name, nid in slot_ids.items()}
     summary: Dict[str, Any] = {'figure': fig.key, 'tree': manifest.tree, 'master': master.as_posix(), 'inputs': folder.as_posix(), 'input_warnings': choice.warnings,
                                'skipped_newer_inputs': [f'{n}: {w}' for n, w in choice.skipped], 'pdfs': {k: a for k, (_p, a) in pdf_actions.items()},
                                'relink': {s.name: pdfs[s.file].as_posix() for s in layout_fig.slots}, 'unslotted_inputs': unslotted_files(folder, layout_fig),
                                'separate_laps_pbes_figures': separate_laps_pbes_figures if fig.key in (FIG4_KEY, FIGS8_KEY) else None,
                                'fig5_export_type': fig5_export_type(fig5_config(figures_config_dict)) if fig.key == FIG5_KEY else None,
-                               'summary_slot_file': next((s.file for s in layout_fig.slots if s.name in (FIG4_ALL_SUMMARY_SLOT, FIGS8_SUMMARY_SLOT, 'F4_laps_summary')), None)}
+                               'summary_slot_file': next((s.file for s in layout_fig.slots if s.name in (FIG4_ALL_SUMMARY_SLOT, FIGS8_SUMMARY_SLOT, 'F4_laps_summary')), None),
+                               'inactive_relink': {leftover_names[nid]: path.as_posix() for nid, path in leftover_relink.items()}}
     if missing_s8_scatters:
         summary['input_warnings'] = list(summary['input_warnings']) + [f'S8 scatter panel missing, slot hidden: {stem}' for stem in missing_s8_scatters]
     if dry_run:
@@ -2215,6 +2304,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     summary['panels'] = {s.name: file_fingerprint(pdfs[s.file]) for s in layout_fig.slots}
 
     current = all((s.name in slot_ids) and (_norm_path((q.link_of(slot_ids[s.name]) or {}).get('path')) == _norm_path(pdfs[s.file])) and (q.check_status_of(slot_ids[s.name]) == 'ok') for s in layout_fig.slots)
+    leftover_current = all((q.check_status_of(nid) == 'ok') and (_norm_path((q.link_of(nid) or {}).get('path')) == _norm_path(path)) for nid, path in leftover_relink.items())
     layout_current = True
     if fig.key == FIG4_KEY:
         layout_current = (not fig4_layout_needs_update(q, separate_laps_pbes_figures, overlays=layout_fig.overlays)) and (not letters_need_update)
@@ -2229,7 +2319,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
         layout_current = not fig2_layout_needs_update(query_document(client, master, fig2_layout_needles()))
     elif fig.key == FIG5_KEY:
         layout_current = not fig5_layout_needs_update(query_document(client, master, [SLOT_PREFIX]))
-    if current and layout_current and all(a == 'existing' for _p, a in pdf_actions.values()):
+    if current and leftover_current and layout_current and all(a == 'existing' for _p, a in pdf_actions.values()):
         summary['result'] = 'up-to-date'
         return summary
 
@@ -2238,29 +2328,33 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     try:
         relink_slots = [s for s in layout_fig.slots if s.name in slot_ids]
         paths = [{'ids': [slot_ids[s.name]], 'path': str(pdfs[s.file])} for s in relink_slots]
+        paths.extend({'ids': [nid], 'path': str(path)} for nid, path in leftover_relink.items())
         options = {name: placement_options_for(before_bounds[name], q.link_of(nid)) for name, nid in slot_ids.items()}
         summary['placement'] = options
         if keep_newer_links:
             shutil.copy2(master, tmp)  ## keep the newer linked panels; only the Figure 4 overlays/letters still need placing
+            leftover_paths = [{'ids': [nid], 'path': str(path)} for nid, path in leftover_relink.items()]
+            if leftover_paths:
+                client.run(input=tmp, commands=[('links.relink', {'paths': leftover_paths, 'scope': 'each'}), ('file.saveCopy', {'path': str(tmp)})])
         else:
             client.run(input=master, commands=[('links.placementOptions', {'ids': [slot_ids[name]], **opts}) for name, opts in options.items()]
                        + ([('links.relink', {'paths': paths, 'scope': 'each'})] if paths else []) + [('file.saveCopy', {'path': str(tmp)})])
         if fig.key == FIG4_KEY:
             summary['layout'] = apply_fig4_layout(client, tmp, layout_tmp, folder=folder, separate_laps_pbes_figures=separate_laps_pbes_figures, pdfs=pdfs,
                                                 overlays=layout_fig.overlays)
-            os.replace(layout_tmp, tmp)
+            replace_with_retry(layout_tmp, tmp)
             layout_tmp = None
         elif (fig.key == FIGS8_KEY) and figures_config_dict:
             summary['layout'] = apply_figs8_layout(client, tmp, layout_tmp, figures_config_dict=figures_config_dict, layout_fig=layout_fig)
-            os.replace(layout_tmp, tmp)
+            replace_with_retry(layout_tmp, tmp)
             layout_tmp = None
         elif fig.key == FIG2_KEY:
             summary['layout'] = apply_fig2_layout(client, tmp, layout_tmp)
-            os.replace(layout_tmp, tmp)
+            replace_with_retry(layout_tmp, tmp)
             layout_tmp = None
         elif fig.key == FIG5_KEY:
             summary['layout'] = apply_fig5_layout(client, tmp, layout_tmp)
-            os.replace(layout_tmp, tmp)
+            replace_with_retry(layout_tmp, tmp)
             layout_tmp = None
         inactive = ()
         if fig.key == FIG4_KEY:
@@ -2307,23 +2401,36 @@ def embed_linked_copy(client: VectorCraftClient, src: Path, dst: Path) -> Dict[s
     """Write ``dst`` as ``src`` with every linked image and placed document embedded (Links → Embed Image).
 
     ``src`` is not rewritten: ``file.saveCopy`` leaves the open document's path alone. A file with no links is copied as it is.
+    Hidden placed documents whose files are missing stay linked; a visible missing link still fails the embed.
     """
+    def _subfn_visible_missing_ids(missing_ids: Sequence[Any]) -> List[Any]:
+        if not missing_ids:
+            return []
+        inspected = _cmd_results(client.run(input=src, commands=[('document.inspect', {'ids': list(missing_ids), 'depth': 0})]))[0] or {}
+        visible_by_id = {n['id']: bool(n.get('visible', True)) for n in (inspected.get('nodes') or [])}
+        return [mid for mid in missing_ids if visible_by_id.get(mid, True)]
+
+
     listed = _cmd_results(client.run(input=src, commands=[('links.list', {})]))[0] or {}
     ids = [row['id'] for row in (listed.get('links') or []) if row.get('linked')]
     if not ids:
         shutil.copy2(src, dst)
         return {'embedded': [], 'copied': True}
     tmp = dst.with_name(f'.{dst.stem}.embedding.pdf')
+    skipped_hidden_missing: List[Any] = []
     try:
         embedded_result = _cmd_results(client.run(input=src, commands=[('links.embed', {'ids': ids}), ('file.saveCopy', {'path': str(tmp)})]))[0] or {}
         missing = list(embedded_result.get('missing') or [])
         if missing:
-            raise RuntimeError(f"links.embed left {missing} linked (file missing or unreadable): '{src.as_posix()}'")
+            visible_missing = _subfn_visible_missing_ids(missing)
+            skipped_hidden_missing = [mid for mid in missing if mid not in visible_missing]
+            if visible_missing:
+                raise RuntimeError(f"links.embed left {visible_missing} linked (file missing or unreadable): '{src.as_posix()}'")
         os.replace(tmp, dst)
     finally:
         if tmp.exists():
             tmp.unlink()
-    return {'embedded': list(embedded_result.get('embedded') or ids), 'copied': False}
+    return {'embedded': list(embedded_result.get('embedded') or ids), 'copied': False, 'skipped_hidden_missing': skipped_hidden_missing}
 
 
 def _thumb(client: VectorCraftClient, pdf: Path, png: Path, ppi: int = 330) -> Optional[str]:
