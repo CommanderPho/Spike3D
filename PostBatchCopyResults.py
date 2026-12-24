@@ -59,19 +59,19 @@ IPython to Avoid High Import Costs:
     %autoreload 3
     import PostBatchCopyResults as pbcr
 
-    pbcr.main(['--run-copy-sess-inst-fr', '--data-root', '/scratch/kdiba_root/kdiba99/halechr/Data', '--result-date', '2026-11-10', '--execute'])
+    _out = pbcr.main(['--run-copy-sess-inst-fr', '--data-root', '/scratch/kdiba_root/kdiba99/halechr/Data', '--result-date', '2026-11-10', '--execute'])
 
-    pbcr.main(['--run-copy-sess-inst-fr', '--data-root', '/scratch/kdiba_root/kdiba99/halechr/Data', '--result-date', '2026-11-10'])
+    _out = pbcr.main(['--run-copy-sess-inst-fr', '--data-root', '/scratch/kdiba_root/kdiba99/halechr/Data', '--result-date', '2026-11-10'])
 
 
     ## your commands here:
-    pbcr.main(['--run-copy-scratch-to-turbo'])
+    _out = pbcr.main(['--run-copy-scratch-to-turbo'])
 
-    pbcr.main(['--run-copy-scratch-to-turbo', '--scratch-to-turbo-collected-outputs-only', '--result-date', '2026-11-11'])
+    _out = pbcr.main(['--run-copy-scratch-to-turbo', '--scratch-to-turbo-collected-outputs-only', '--result-date', '2026-11-11'])
 
     ## clean-old-files on Scratch (GL) — dry-run by default; add '--execute' to apply
     ## Drop older session output/ recomputed_inst_fr_comps (keep files modified on/after --clean-cutoff-date):
-    pbcr.main([
+    _out = pbcr.main([
         '--run-clean-old-files',
         # '--data-root', '/scratch/kdiba_root/kdiba99/halechr/Data', ## SCRATCH
         '--data-root', '/nfs/turbo/umms-kdiba/Data', ## TURBO
@@ -83,7 +83,7 @@ IPython to Avoid High Import Costs:
     # ... same args + '--execute' to apply
 
     ## Output-folder cleanup (opt-in). Session-folder cleanup still runs first. cleanup-only runs may target explicit Turbo Output paths:
-    pbcr.main([
+    _out = pbcr.main([
         '--run-clean-old-files',
         '--data-root', '/nfs/turbo/umms-kdiba/Data',
         '--scripts-output-path', '/nfs/turbo/umms-kdiba/Data/Output/gen_scripts',
@@ -102,10 +102,29 @@ IPython to Avoid High Import Costs:
         # '--archive-cleaned-output-files',  # move matches into each folder's OLD/ instead of deleting
     ])
 
-    pbcr.main(['--run-copy-sess-inst-fr', '--data-root', '/scratch/kdiba_root/kdiba99/halechr/Data', '--result-date', '2026-11-10'])
+    ## Collected Output-folder cleanup.
+    _out = pbcr.main([
+        '--run-clean-old-files',
+        '--data-root', '/nfs/turbo/umms-kdiba/Data',
+        '--scripts-output-path', '/nfs/turbo/umms-kdiba/Data/Output/gen_scripts',
+        '--collected-outputs-path', '/nfs/turbo/umms-kdiba/Data/Output/collected_outputs',
+        '--clean-cutoff-date', '2026-12-23',
+        '--clean-output-folder', 'collected_outputs',
+        # '--clean-output-folder', 'gen_scripts',
+        '--clean-output-folder', 'collected_figures',
+        '--clean-output-conditional-glob', 'collected_outputs:h5:**/*.h5',
+        '--clean-output-conditional-glob', 'collected_outputs:csv:**/*.csv',
+        '--clean-output-conditional-glob', 'collected_outputs:pkl:**/*.pkl',
+        # '--clean-output-conditional-glob', 'gen_scripts:py:**/*.py',
+        # '--clean-output-conditional-glob', 'gen_scripts:sh:**/*.sh',
+        '--clean-output-conditional-glob', 'collected_figures:png:**/*.png',
+        '--clean-output-conditional-glob', 'collected_figures:pdf:**/*.pdf',
+    ])
+
+    _out = pbcr.main(['--run-copy-sess-inst-fr', '--data-root', '/scratch/kdiba_root/kdiba99/halechr/Data', '--result-date', '2026-11-10'])
 
     
-    pbcr.main([
+    _out = pbcr.main([
         '--run-main',
         '--data-root', '/scratch/kdiba_root/kdiba99/halechr/Data',
         '--collected-outputs-path', '/scratch/kdiba_root/kdiba99/halechr/Data/Output/collected_outputs',

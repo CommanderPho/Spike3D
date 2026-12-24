@@ -101,6 +101,8 @@ FIG4_SCATTER_SLOTS: Tuple[str, ...] = ('F4_laps_scatter', 'F4_pbes_scatter')
 FIG4_SPLIT_SUMMARY_SLOTS: Tuple[str, ...] = ('F4_laps_summary', 'F4_pbes_summary')
 FIG4_ALL_SUMMARY_SLOT: str = 'F4_all_summary'
 FIG4_LAYOUT_GAP_PT: float = 8.0
+FIG4_OVERLAY_LAYER: str = 'Layer 2'
+FIG4_OVERLAY_SOURCE_NAME: str = 'ShortLongArrowAxis_y'
 FIG4_SPLIT_PRIMARY_STEMS: Tuple[str, ...] = (
     'Figure 4_SummaryStats_Laps_perTimeBin', 'Figure 4_SummaryStats_PBEs_perTimeBin',
     'Figure 4_SummaryStats_Laps_perTimeBin_animal_legend', 'Figure 4_SummaryStats_PBEs_perTimeBin_animal_legend',
@@ -172,6 +174,17 @@ class SlotSpec:
 
 
 @dataclass(frozen=True)
+class OverlaySpec:
+    name: str  ## master object name, e.g. "Fig4a_ShortLongArrowAxis_y"
+    x: float
+    y: float
+    width: float
+    height: float
+    layer: str = 'Layer 2'  ## printable layer that holds the placed copy
+    source_name: str = 'ShortLongArrowAxis_y'  ## in-master art duplicated when the named overlay is missing
+
+
+@dataclass(frozen=True)
 class FigureSpec:
     key: str
     master: Path  ## the master file (as listed; may be a symlink, see `master_file`)
@@ -183,6 +196,7 @@ class FigureSpec:
     published: Optional[Path] = None  ## the name the paper uses (e.g. a symlink at the top of Figures/), when not `master`
     note: str = ''
     hold: str = ''  ## why this figure is not relinked yet (a layout/content decision is pending); `build` exports it as is
+    overlays: Tuple[OverlaySpec, ...] = ()  ## named decorations placed at saved bounds
 
     @property
     def relinked(self) -> bool:
@@ -221,7 +235,7 @@ def figs8_summary_stem(cfg: Mapping[str, Any]) -> str:
     pbes_only = ('PBEs' in epoch_kinds) and ('Laps' not in epoch_kinds)
     if primary == 'track_identity':
         return 'Figure S8_SummaryStats_track_identity_PBEs_perTimeBin' if separate else 'Figure S8_SummaryStats_track_identity_all_perTimeBin'
-    if primary == 'confident_long_like_share':
+    if primary in ('confident_long_like_share', 'diff_of_diff'):
         return 'Figure S8_SummaryStats_PBEs_perTimeBin' if separate else 'Figure S8_SummaryStats_all_perTimeBin'
     if separate:
         return 'Figure S8_SummaryStats_PBEs_perTimeBin'
@@ -439,17 +453,22 @@ def parse_manifest(data: Mapping[str, Any], *, path: Path, tree: Optional[str] =
         seen_keys.add(key)
         static = bool(fig.get('static', False))
         slots = tuple(SlotSpec(name=str(s['name']), file=str(s['file']), legacy_name=s.get('legacy_name'), legacy_kind=s.get('legacy_kind')) for s in (fig.get('slot') or []))
+        overlays = tuple(OverlaySpec(name=str(o['name']), x=float(o['x']), y=float(o['y']), width=float(o['width']), height=float(o['height']),
+                                     layer=str(o.get('layer') or FIG4_OVERLAY_LAYER), source_name=str(o.get('source_name') or FIG4_OVERLAY_SOURCE_NAME))
+                         for o in (fig.get('overlay') or []))
         assert slots or static, f"figure {key!r} has no [[figure.slot]] entries (mark it `static = true` if it has no generated panels)"
         assert not (static and slots), f"figure {key!r} is static but lists slots"
         slot_names = [s.name for s in slots]
         assert len(set(slot_names)) == len(slot_names), f"figure {key!r} has duplicate slot names {slot_names}"
+        overlay_names = [o.name for o in overlays]
+        assert len(set(overlay_names)) == len(overlay_names), f"figure {key!r} has duplicate overlay names {overlay_names}"
         inputs = fig.get('inputs')
         assert static or inputs, f"figure {key!r} has slots but no `inputs` folder"
         published = fig.get('published')
         figures.append(FigureSpec(key=key, master=_resolve_rel(tree_root, str(fig['master'])), inputs=_resolve_rel(tree_root, str(inputs)) if inputs else None, slots=slots,
                                   ignore_files=tuple(fig.get('ignore_files') or ()), purge_hidden_containing=tuple(fig.get('purge_hidden_containing') or ()),
                                   static=static, published=_resolve_rel(tree_root, str(published)) if published else None, note=str(fig.get('note') or ''),
-                                  hold=str(fig.get('hold') or '')))
+                                  hold=str(fig.get('hold') or ''), overlays=overlays))
     ## END for fig in data.get('figure')...
     reports_dir = _resolve_rel(root, str(data.get('reports_dir') or 'reports'))
     final_dir = _resolve_rel(tree_root, str(data.get('final_dir') or '_final'))
@@ -1236,6 +1255,10 @@ def verify_figure(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec
         result.pop('slots', None)
     else:
         result = verify_master(client, master, layout_fig, sandbox=manifest.sandbox, inactive_slot_names=inactive)
+        if fig.key == FIG4_KEY:
+            overlay_verification = verify_fig4_overlays(client, master, layout_fig)
+            result['overlays'] = overlay_verification['overlays']
+            result['problems'] = list(result['problems']) + list(overlay_verification['problems'])
     result['problems'] = list(result['problems']) + check_published(fig)
     conflicts = conflicted_copies(master)
     if conflicts:
@@ -1450,8 +1473,41 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
     return summary
 
 
-def fig4_layout_needs_update(query: DocQuery, separate_laps_pbes_figures: bool) -> bool:
-    """Whether Artboard 4 still shows the other summary layout."""
+def fig4_layout_needles(fig: FigureSpec) -> List[Needle]:
+    names: List[Needle] = [SLOT_PREFIX, FIG4_OVERLAY_SOURCE_NAME, FIG4_OVERLAY_LAYER]
+    for overlay in fig.overlays:
+        names.extend([overlay.name, overlay.layer, overlay.source_name])
+    ## END for overlay in fig.overlays...
+    return names
+
+
+def overlay_bounds_delta(node: DocNode, overlay: OverlaySpec) -> Dict[str, float]:
+    bounds = node.bounds or {}
+    return {k: float(bounds.get(k, 0.0)) - float(getattr(overlay, k)) for k in ('x', 'y', 'width', 'height')}
+
+
+def overlay_on_layer(node: DocNode, query: DocQuery, layer_name: str) -> bool:
+    layer_ids = {n.id for n in (query.named(layer_name, 'Layer') or query.named(layer_name))}
+    return bool(node.ancestors) and (node.ancestors[0] in layer_ids)
+
+
+def fig4_overlay_needs_update(query: DocQuery, overlays: Sequence[OverlaySpec]) -> bool:
+    """Whether any Figure 4 helper-arrow overlay is missing, hidden, on the wrong layer, or off its saved bounds."""
+    for overlay in overlays:
+        named = query.named(overlay.name)
+        if len(named) != 1:
+            return True
+        node = named[0]
+        if (not effective_visible(node, query.nodes)) or (not overlay_on_layer(node, query, overlay.layer)):
+            return True
+        if any(abs(v) > BOUNDS_TOLERANCE_PT for v in overlay_bounds_delta(node, overlay).values()):
+            return True
+    ## END for overlay in overlays...
+    return False
+
+
+def fig4_layout_needs_update(query: DocQuery, separate_laps_pbes_figures: bool, overlays: Sequence[OverlaySpec] = ()) -> bool:
+    """Whether Artboard 4 still shows the other summary layout, or is missing the helper-arrow overlays."""
     if FIG4_ALL_SUMMARY_SLOT and len(query.named(f'{SLOT_PREFIX}{FIG4_ALL_SUMMARY_SLOT}')) != 1 and (not separate_laps_pbes_figures):
         return True
     for slot_name in FIG4_SPLIT_SUMMARY_SLOTS:
@@ -1467,7 +1523,108 @@ def fig4_layout_needs_update(query: DocQuery, separate_laps_pbes_figures: bool) 
         all_visible = effective_visible(all_named[0], query.nodes)
         if (not separate_laps_pbes_figures) != all_visible:
             return True
-    return False
+    return fig4_overlay_needs_update(query, overlays)
+
+
+def pick_fig4_overlay_source(query: DocQuery, overlay: OverlaySpec) -> DocNode:
+    """Choose the in-master arrow art nearest the saved overlay centre, preferring the same side of the scatter."""
+    sources = query.named(overlay.source_name, 'Group')
+    if not sources:
+        raise ValueError(f"[fig4] no '{overlay.source_name}' art to duplicate for overlay '{overlay.name}'")
+    overlay_cx = overlay.x + (overlay.width / 2.0)
+    overlay_cy = overlay.y + (overlay.height / 2.0)
+
+    def _subfn_source_score(node: DocNode) -> Tuple[float, float]:
+        bounds = node.bounds or {}
+        cx = float(bounds.get('x', 0.0)) + (float(bounds.get('width', 0.0)) / 2.0)
+        cy = float(bounds.get('y', 0.0)) + (float(bounds.get('height', 0.0)) / 2.0)
+        return (abs(cy - overlay_cy), abs(cx - overlay_cx))
+
+    return min(sources, key=_subfn_source_score)
+
+
+def apply_fig4_overlays(client: VectorCraftClient, master: Path, dest: Path, overlays: Sequence[OverlaySpec]) -> Dict[str, Any]:
+    """Ensure each Figure 4 helper-arrow overlay exists on its printable layer at the saved bounds."""
+    if not overlays:
+        if Path(master) != Path(dest):
+            shutil.copy2(master, dest)
+        return {'created': [], 'placed': []}
+    needles: List[Needle] = [FIG4_OVERLAY_SOURCE_NAME]
+    for overlay in overlays:
+        needles.extend([overlay.name, overlay.layer, overlay.source_name])
+    ## END for overlay in overlays...
+    q = query_document(client, master, needles)
+    created: List[str] = []
+    for overlay in overlays:
+        named = q.named(overlay.name)
+        if len(named) > 1:
+            raise ValueError(f"[fig4] {len(named)} objects named '{overlay.name}'")
+        if len(named) == 1:
+            continue
+        layers = q.named(overlay.layer, 'Layer') or q.named(overlay.layer)
+        if len(layers) != 1:
+            raise ValueError(f"[fig4] expected 1 '{overlay.layer}' layer, found {len(layers)}")
+        source = pick_fig4_overlay_source(q, overlay)
+        copied = _cmd_results(client.run(input=master, commands=[('layer.move', {'ids': [source.id], 'target': layers[0].id, 'place': 'inside', 'copy': True}),
+                                                                ('file.saveCopy', {'path': str(dest)})]))[0] or {}
+        new_ids = list(copied.get('ids') or [])
+        if len(new_ids) != 1:
+            raise RuntimeError(f"[fig4] copy of '{overlay.source_name}' for '{overlay.name}' returned ids {new_ids}")
+        client.run(input=dest, commands=[('object.setProps', {'ids': new_ids, 'name': overlay.name, 'visible': True}), ('file.saveCopy', {'path': str(dest)})])
+        master = dest
+        q = query_document(client, master, needles)
+        created.append(overlay.name)
+    ## END for overlay in overlays...
+
+    cmds: List[Any] = []
+    placed: List[str] = []
+    for overlay in overlays:
+        named = q.named(overlay.name)
+        if len(named) != 1:
+            raise ValueError(f"[fig4] expected 1 overlay '{overlay.name}', found {len(named)}")
+        layers = q.named(overlay.layer, 'Layer') or q.named(overlay.layer)
+        if len(layers) != 1:
+            raise ValueError(f"[fig4] expected 1 '{overlay.layer}' layer, found {len(layers)}")
+        node = named[0]
+        if not overlay_on_layer(node, q, overlay.layer):
+            cmds.append(('layer.move', {'ids': [node.id], 'target': layers[0].id, 'place': 'inside'}))
+        cmds.append(('object.setProps', {'ids': [node.id], 'visible': True, 'locked': False}))
+        cmds.append(('select.set', {'ids': [node.id]}))
+        cmds.append(('object.setBounds', {'x': overlay.x, 'y': overlay.y, 'width': overlay.width, 'height': overlay.height, 'reference': 0}))
+        placed.append(overlay.name)
+    ## END for overlay in overlays...
+    cmds.append(('file.saveCopy', {'path': str(dest)}))
+    client.run(input=master, commands=cmds)
+    return {'created': created, 'placed': placed}
+
+
+def verify_fig4_overlays(client: VectorCraftClient, path: Path, fig: FigureSpec) -> Dict[str, Any]:
+    """Check that each Figure 4 helper-arrow overlay is one visible group on its layer at the saved bounds."""
+    problems: List[str] = []
+    overlays: Dict[str, Any] = {}
+    if not fig.overlays:
+        return {'ok': True, 'problems': problems, 'overlays': overlays}
+    q = query_document(client, path, fig4_layout_needles(fig))
+    for overlay in fig.overlays:
+        named = q.named(overlay.name)
+        overlays[overlay.name] = {'count': len(named)}
+        if len(named) != 1:
+            problems.append(f"[fig4] overlay '{overlay.name}': {len(named)} objects")
+            continue
+        node = named[0]
+        overlays[overlay.name] = {'id': node.id, 'kind': node.kind, 'bounds': node.bounds, 'visible': effective_visible(node, q.nodes),
+                                  'on_layer': overlay_on_layer(node, q, overlay.layer)}
+        if node.kind != 'Group':
+            problems.append(f"[fig4] overlay '{overlay.name}' is a {node.kind!r}, not a Group")
+        if not effective_visible(node, q.nodes):
+            problems.append(f"[fig4] overlay '{overlay.name}' is hidden")
+        if not overlay_on_layer(node, q, overlay.layer):
+            problems.append(f"[fig4] overlay '{overlay.name}' is not on '{overlay.layer}'")
+        delta = overlay_bounds_delta(node, overlay)
+        if any(abs(v) > BOUNDS_TOLERANCE_PT for v in delta.values()):
+            problems.append(f"[fig4] overlay '{overlay.name}' bounds moved { {k: round(v, 3) for k, v in delta.items()} }")
+    ## END for overlay in fig.overlays...
+    return {'ok': not problems, 'problems': problems, 'overlays': overlays}
 
 
 def apply_figs8_layout(client: VectorCraftClient, master: Path, dest: Path, *, figures_config_dict: Optional[Mapping[str, Any]] = None,
@@ -1488,8 +1645,9 @@ def apply_figs8_layout(client: VectorCraftClient, master: Path, dest: Path, *, f
     return {'inactive_scatter_slots': sorted(inactive)}
 
 
-def apply_fig4_layout(client: VectorCraftClient, master: Path, dest: Path, *, folder: Path, separate_laps_pbes_figures: bool, pdfs: Mapping[str, Path]) -> Dict[str, Any]:
-    """Show the active Figure 4 summary slots, hide the inactive ones, and fit the artboard."""
+def apply_fig4_layout(client: VectorCraftClient, master: Path, dest: Path, *, folder: Path, separate_laps_pbes_figures: bool, pdfs: Mapping[str, Path],
+                    overlays: Sequence[OverlaySpec] = ()) -> Dict[str, Any]:
+    """Show the active Figure 4 summary slots, hide the inactive ones, place helper-arrow overlays, and fit the artboard."""
     def _subfn_node_right(node: DocNode) -> float:
         bounds = node.bounds or {}
         return float(bounds.get('x', 0.0)) + float(bounds.get('width', 0.0))
@@ -1562,10 +1720,11 @@ def apply_fig4_layout(client: VectorCraftClient, master: Path, dest: Path, *, fo
             cmds.append(('select.set', {'ids': [all_named[0].id]}))
             cmds.append(('object.setBounds', {'x': x, 'y': y, 'width': panel_w, 'height': panel_h, 'reference': 0}))
             cmds.append(('links.placementOptions', {'ids': [all_named[0].id], **TOP_LEFT_100}))
-    cmds.append(('artboard.fitToArt', {'index': 0}))
     cmds.append(('file.saveCopy', {'path': str(dest)}))
     client.run(input=master, commands=cmds)
-    return {'created_all_summary': created_all, 'separate_laps_pbes_figures': separate_laps_pbes_figures}
+    overlay_summary = apply_fig4_overlays(client, dest, dest, overlays)
+    client.run(input=dest, commands=[('artboard.fitToArt', {'index': 0}), ('file.saveCopy', {'path': str(dest)})])
+    return {'created_all_summary': created_all, 'separate_laps_pbes_figures': separate_laps_pbes_figures, 'overlays': overlay_summary}
 
 
 def fig2_layout_needles() -> List[Needle]:
@@ -1814,7 +1973,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     assert_inside(folder, manifest.sandbox, f'[{fig.key}] inputs folder')
     if (fig.key == FIGS8_KEY) and (not missing_s8_scatters):
         layout_fig, missing_s8_scatters = drop_missing_figs8_scatter_slots(layout_fig, folder)
-    q = query_document(client, master, [SLOT_PREFIX])
+    q = query_document(client, master, fig4_layout_needles(layout_fig) if fig.key == FIG4_KEY else [SLOT_PREFIX])
     slot_ids: Dict[str, Any] = {}
     problems: List[str] = []
     for slot in layout_fig.slots:
@@ -1831,10 +1990,14 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     ## Never step back automatically: when the newest usable folder is older than what the slots already show (e.g. today's
     ## folder is still being written), keep the master as it is. `--date` relinks to an older folder on purpose.
     linked_dates = [d for d in (linked_input_date(fig, (q.link_of(nid) or {}).get('path')) for nid in slot_ids.values()) if d]
-    if date is None and linked_dates and folder.name < max(linked_dates):
+    keep_newer_links = date is None and linked_dates and folder.name < max(linked_dates)
+    overlays_need_update = (fig.key == FIG4_KEY) and fig4_overlay_needs_update(q, layout_fig.overlays)
+    if keep_newer_links and (not overlays_need_update):
         return {'figure': fig.key, 'tree': manifest.tree, 'master': master.as_posix(), 'inputs': folder.as_posix(), 'result': 'kept',
                 'input_warnings': choice.warnings + [f"slots already link inputs from {max(linked_dates)}, newer than the newest usable folder {folder.name}: master left as is"],
                 'skipped_newer_inputs': [f'{n}: {w}' for n, w in choice.skipped]}
+    if keep_newer_links:
+        folder = Path(fig.inputs).joinpath(max(linked_dates))
     pdf_actions = {s.file: ensure_panel_pdf(client, folder, s.file, dry_run=dry_run, rebuild=rebuild_pdfs) for s in layout_fig.slots}
     pdfs = {stem: p for stem, (p, _a) in pdf_actions.items()}
     before_bounds = {name: q.nodes[nid].bounds for name, nid in slot_ids.items()}
@@ -1854,7 +2017,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     current = all((s.name in slot_ids) and (_norm_path((q.link_of(slot_ids[s.name]) or {}).get('path')) == _norm_path(pdfs[s.file])) and (q.check_status_of(slot_ids[s.name]) == 'ok') for s in layout_fig.slots)
     layout_current = True
     if fig.key == FIG4_KEY:
-        layout_current = not fig4_layout_needs_update(q, separate_laps_pbes_figures)
+        layout_current = not fig4_layout_needs_update(q, separate_laps_pbes_figures, overlays=layout_fig.overlays)
     elif (fig.key == FIGS8_KEY) and figures_config_dict:
         inactive = set(figs8_inactive_slot_names(figures_config_dict, layout_fig=layout_fig))
         for slot_name in FIGS8_SCATTER_SLOT_BY_PANEL.values():
@@ -1877,10 +2040,14 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
         paths = [{'ids': [slot_ids[s.name]], 'path': str(pdfs[s.file])} for s in relink_slots]
         options = {name: placement_options_for(before_bounds[name], q.link_of(nid)) for name, nid in slot_ids.items()}
         summary['placement'] = options
-        client.run(input=master, commands=[('links.placementOptions', {'ids': [slot_ids[name]], **opts}) for name, opts in options.items()]
-                   + ([('links.relink', {'paths': paths, 'scope': 'each'})] if paths else []) + [('file.saveCopy', {'path': str(tmp)})])
+        if keep_newer_links:
+            shutil.copy2(master, tmp)  ## keep the newer linked panels; only the Figure 4 helper-arrow overlays still need placing
+        else:
+            client.run(input=master, commands=[('links.placementOptions', {'ids': [slot_ids[name]], **opts}) for name, opts in options.items()]
+                       + ([('links.relink', {'paths': paths, 'scope': 'each'})] if paths else []) + [('file.saveCopy', {'path': str(tmp)})])
         if fig.key == FIG4_KEY:
-            summary['layout'] = apply_fig4_layout(client, tmp, layout_tmp, folder=folder, separate_laps_pbes_figures=separate_laps_pbes_figures, pdfs=pdfs)
+            summary['layout'] = apply_fig4_layout(client, tmp, layout_tmp, folder=folder, separate_laps_pbes_figures=separate_laps_pbes_figures, pdfs=pdfs,
+                                                overlays=layout_fig.overlays)
             os.replace(layout_tmp, tmp)
             layout_tmp = None
         elif (fig.key == FIGS8_KEY) and figures_config_dict:
@@ -1901,6 +2068,11 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
         elif fig.key == FIGS8_KEY:
             inactive = figs8_inactive_slot_names(figures_config_dict, layout_fig=layout_fig)
         verification = verify_master(client, tmp, layout_fig, expected_pdfs=pdfs, sandbox=manifest.sandbox, inactive_slot_names=inactive)
+        if fig.key == FIG4_KEY:
+            overlay_verification = verify_fig4_overlays(client, tmp, layout_fig)
+            verification['overlays'] = overlay_verification['overlays']
+            verification['problems'] = list(verification['problems']) + list(overlay_verification['problems'])
+            verification['ok'] = not verification['problems']
         moved = {}
         for name, info in verification['slots'].items():
             b0, b1 = before_bounds.get(name), info.get('bounds')

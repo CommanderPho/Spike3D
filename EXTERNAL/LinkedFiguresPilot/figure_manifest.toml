@@ -1,8 +1,9 @@
 # figure_manifest.toml -- which generated panel files go into which master figure.
 #
-# Read by `python linked_figures.py {status|layers|migrate|update|verify|build}`. No coordinates live here: each master
+# Read by `python linked_figures.py {status|layers|migrate|update|verify|build}`. Slot panels keep no coordinates here: each master
 # keeps its own layout, and every panel in a master is a Placed Document named "slot:<name>" linked to
 # `<inputs>/<YYYY-MM-DD>/<file>.pdf` (built from `<file>.svg` with vectorcraft-cli when only the SVG exists).
+# Figure 4 helper-arrow overlays are the exception: their saved bounds are listed so `update`/`build` can place them.
 #
 # Figure paths are relative to a tree root. `testing` (the default) is the copy `copy_dropbox_figures.py` makes in ./figures;
 # `deploy` is the paper's Figures folder and is used only with `--tree deploy`. Every master, inputs folder and output
@@ -21,6 +22,7 @@
 #   purge_hidden_containing   `migrate` deletes explicitly hidden objects whose names contain any of these
 #   [[figure.slot]]       name (object "slot:<name>"), file (stem in the dated folder), legacy_name (+ legacy_kind) of
 #                         the embedded panel `migrate` replaces once
+#   [[figure.overlay]]    named master decoration placed at saved bounds (Figure 4 Short/Long helper arrows)
 
 version = 2
 default_tree = "testing"
@@ -138,6 +140,25 @@ purge_hidden_containing = [".svg", ".vectorcraft"]
   [[figure.slot]]
   name = "F4_all_summary"
   file = "Figure 4_SummaryStats_all_perTimeBin"
+
+  # Saved from the Dropbox Artboard 4 helper arrows (rotation 180°). `update`/`build` place printable copies on Layer 2.
+  [[figure.overlay]]
+  name = "Fig4a_ShortLongArrowAxis_y"
+  x = 329.6570829146371
+  y = 28.69465443605324
+  width = 6.519012451171875
+  height = 77.9169921875
+  layer = "Layer 2"
+  source_name = "ShortLongArrowAxis_y"
+
+  [[figure.overlay]]
+  name = "Fig4b_ShortLongArrowAxis_y"
+  x = 329.48107278280116
+  y = 178.18401091864
+  width = 6.519012451171875
+  height = 77.9169921875
+  layer = "Layer 2"
+  source_name = "ShortLongArrowAxis_y"
 
 
 [[figure]]
@@ -259,7 +280,7 @@ published = "figS8_EffectHeuristicFiltering_perTimeBin.pdf"
 inputs = "UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/Inputs"
 # One artboard, top to bottom: a (S8a), b (S8b), c (primary summary).
 # When the notebook passes figures_config_dict, slot c follows summary_bar_primary
-# (confident_long_like_share -> Figure S8_SummaryStats_all_perTimeBin; track_identity -> track_identity_all;
+# (confident_long_like_share or diff_of_diff -> Figure S8_SummaryStats_all_perTimeBin; track_identity -> track_identity_all;
 # PBEs-only mean/extreme -> Figure S8_SummaryStats_PBEs_perTimeBin-PBEs) and unused overlay scatters are hidden.
 # Legends are exported separately; mean_P_Short and extreme occupancy are secondary summaries.
 ignore_files = [
