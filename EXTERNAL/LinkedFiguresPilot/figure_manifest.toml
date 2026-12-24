@@ -5,9 +5,10 @@
 # `<inputs>/<YYYY-MM-DD>/<file>.pdf` (built from `<file>.svg` with vectorcraft-cli when only the SVG exists).
 # Figure 4 helper-arrow overlays are the exception: their saved bounds are listed so `update`/`build` can place them.
 #
-# Figure paths are relative to a tree root. `testing` (the default) is the copy `copy_dropbox_figures.py` makes in ./figures;
-# `deploy` is the paper's Figures folder and is used only with `--tree deploy`. Every master, inputs folder and output
-# path must resolve inside the chosen tree, or nothing runs.
+# Figure paths are relative to a tree root. `testing` (the default) is the Dropbox working-master folder
+# `Figures/LinkedFiguresPilot`; `deploy` is the paper's Figures folder and is used only with `--tree deploy`.
+# Masters and finals live in the chosen tree. Panel Inputs resolve against `inputs_root` (the paper Figures folder).
+# Overlay SVG files resolve against `overlays_root`.
 #
 # The final figures are the ones under "## Top-level master paths:" in FIGURES_FINAL_PREPUB_CHECKLIST.md. Every master,
 # including the supplemental figures, is a real file at the top of the tree, beside `Artboard 1.pdf`. Panel Inputs stay
@@ -30,8 +31,11 @@ default_tree = "testing"
 reports_dir = "reports"     # relative to this file
 final_dir = "_final"        # relative to the tree: `build` writes <final_dir>/<YYYY-MM-DD>/
 
+inputs_root = "E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures"
+overlays_root = "E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures/LinkedFiguresPilot"
+
 [trees]
-testing = "figures"
+testing = "E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures/LinkedFiguresPilot"
 deploy = "E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Kamran-Meetings/Pho Diba Paper 2023/Figures"
 
 

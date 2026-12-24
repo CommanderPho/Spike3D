@@ -5,9 +5,10 @@ named ``slot:<name>``, linked to ``<inputs>/<YYYY-MM-DD>/<file>.pdf``. Updating 
 ``links.relink`` to a newer dated folder: no hardcoded geometry, no live GUI, the layout stays in the master.
 
 Which files go into which master is listed once, in ``figure_manifest.toml`` (see :func:`load_manifest`). Its paths are
-relative to a *tree*: ``testing`` (the copies in ``./figures`` that ``copy_dropbox_figures.py`` makes; the default) or ``deploy``
-(the paper's ``Figures`` folder; only with ``--tree deploy``). Every master and inputs folder must resolve
-inside the chosen tree, or nothing runs. Embedded finals default to ``<tree>/_final/`` and may be written elsewhere with ``out_dir``.
+relative to a *tree*: ``testing`` (the Dropbox working-master folder ``Figures/LinkedFiguresPilot``; the default) or ``deploy``
+(the paper's ``Figures`` folder; only with ``--tree deploy``). Masters and finals must resolve inside the chosen tree.
+Panel Inputs resolve against the paper ``Figures`` folder. Overlay SVGs resolve against the working-master folder.
+Embedded finals default to ``<tree>/_final/`` and may be written elsewhere with ``out_dir``.
 
 The notebook writes the panel SVGs, then can call :func:`build_from_notebook`. A dated inputs folder is used only once it is *complete* (every
 slot file present and readable). Optionally ``--settle-minutes`` also skips folders that changed too recently.
@@ -411,7 +412,8 @@ class Manifest:
     path: Path
     root: Path  ## the manifest's folder
     tree: str  ## which tree the figure paths resolve in ('testing' or 'deploy')
-    sandbox: Path  ## the tree's root: every master / inputs / output path must resolve inside it
+    sandbox: Path  ## the tree's root: every master / output path must resolve inside it
+    inputs_root: Path  ## paper Figures folder: every inputs folder and slot link must resolve inside it
     reports_dir: Path
     final_dir: Path
     figures: Tuple[FigureSpec, ...]
@@ -455,6 +457,8 @@ def parse_manifest(data: Mapping[str, Any], *, path: Path, tree: Optional[str] =
     if tree not in trees:
         raise KeyError(f"unknown tree {tree!r}; manifest has {sorted(trees)}")
     tree_root = _resolve_rel(root, trees[tree])
+    inputs_root = _resolve_rel(root, str(data['inputs_root'])) if data.get('inputs_root') else tree_root
+    overlays_root = _resolve_rel(root, str(data['overlays_root'])) if data.get('overlays_root') else root
     figures: List[FigureSpec] = []
     seen_keys = set()
     for fig in data.get('figure') or []:
@@ -465,7 +469,7 @@ def parse_manifest(data: Mapping[str, Any], *, path: Path, tree: Optional[str] =
         slots = tuple(SlotSpec(name=str(s['name']), file=str(s['file']), legacy_name=s.get('legacy_name'), legacy_kind=s.get('legacy_kind')) for s in (fig.get('slot') or []))
         overlays = tuple(OverlaySpec(name=str(o['name']), x=float(o['x']), y=float(o['y']), width=float(o['width']), height=float(o['height']),
                                      layer=str(o.get('layer') or FIG4_OVERLAY_LAYER), source_name=str(o.get('source_name') or FIG4_OVERLAY_SOURCE_NAME),
-                                     file=_resolve_rel(root, str(o['file'])) if o.get('file') else None)
+                                     file=_resolve_rel(overlays_root, str(o['file'])) if o.get('file') else None)
                          for o in (fig.get('overlay') or []))
         assert slots or static, f"figure {key!r} has no [[figure.slot]] entries (mark it `static = true` if it has no generated panels)"
         assert not (static and slots), f"figure {key!r} is static but lists slots"
@@ -476,7 +480,7 @@ def parse_manifest(data: Mapping[str, Any], *, path: Path, tree: Optional[str] =
         inputs = fig.get('inputs')
         assert static or inputs, f"figure {key!r} has slots but no `inputs` folder"
         published = fig.get('published')
-        figures.append(FigureSpec(key=key, master=_resolve_rel(tree_root, str(fig['master'])), inputs=_resolve_rel(tree_root, str(inputs)) if inputs else None, slots=slots,
+        figures.append(FigureSpec(key=key, master=_resolve_rel(tree_root, str(fig['master'])), inputs=_resolve_rel(inputs_root, str(inputs)) if inputs else None, slots=slots,
                                   ignore_files=tuple(fig.get('ignore_files') or ()), purge_hidden_containing=tuple(fig.get('purge_hidden_containing') or ()),
                                   static=static, published=_resolve_rel(tree_root, str(published)) if published else None, note=str(fig.get('note') or ''),
                                   hold=str(fig.get('hold') or ''), overlays=overlays))
@@ -486,13 +490,13 @@ def parse_manifest(data: Mapping[str, Any], *, path: Path, tree: Optional[str] =
     for fig in figures:
         assert_inside(fig.master, tree_root, f'[{fig.key}] master')
         if fig.inputs is not None:
-            assert_inside(fig.inputs, tree_root, f'[{fig.key}] inputs')
+            assert_inside(fig.inputs, inputs_root, f'[{fig.key}] inputs')
         if fig.published is not None:
             assert_inside(fig.published.parent, tree_root, f'[{fig.key}] published')
     ## END for fig in figures...
     assert_inside(reports_dir, root, 'reports_dir')
     assert_inside(final_dir, tree_root, 'final_dir')
-    return Manifest(path=Path(path), root=root, tree=tree, sandbox=tree_root, reports_dir=reports_dir, final_dir=final_dir, figures=tuple(figures))
+    return Manifest(path=Path(path), root=root, tree=tree, sandbox=tree_root, inputs_root=inputs_root, reports_dir=reports_dir, final_dir=final_dir, figures=tuple(figures))
 
 
 def load_manifest(path: Optional[Path] = None, *, tree: Optional[str] = None) -> Manifest:
@@ -1265,7 +1269,7 @@ def verify_figure(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec
         result = verify_master(client, master, FigureSpec(key=fig.key, master=fig.master, inputs=None, slots=(), static=True))
         result.pop('slots', None)
     else:
-        result = verify_master(client, master, layout_fig, sandbox=manifest.sandbox, inactive_slot_names=inactive)
+        result = verify_master(client, master, layout_fig, sandbox=manifest.inputs_root, inactive_slot_names=inactive)
         if fig.key == FIG4_KEY:
             overlay_verification = verify_fig4_overlays(client, master, layout_fig)
             letter_verification = verify_fig4_letters(client, master)
@@ -1402,7 +1406,7 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
         source_master = fig2_prep
     choice = select_inputs(fig, date, settle_seconds=settle_seconds)
     folder = choice.folder
-    assert_inside(folder, manifest.sandbox, f'[{fig.key}] inputs folder')
+    assert_inside(folder, manifest.inputs_root, f'[{fig.key}] inputs folder')
     pdf_actions = {s.file: ensure_panel_pdf(client, folder, s.file, dry_run=dry_run, rebuild=rebuild_pdfs) for s in fig.slots}
     pdfs = {stem: p for stem, (p, _a) in pdf_actions.items()}
     query = query_document(client, source_master, migration_needles(fig))
@@ -1463,7 +1467,7 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
             summary['layout'] = apply_fig5_layout(client, stage2, layout_tmp)
             os.replace(layout_tmp, stage2)
             layout_tmp = None
-        verification = verify_master(client, stage2, fig, expected_pdfs=pdfs, sandbox=manifest.sandbox)
+        verification = verify_master(client, stage2, fig, expected_pdfs=pdfs, sandbox=manifest.inputs_root)
         summary['verification'] = verification
         if not verification['ok']:
             raise RuntimeError(f"[{fig.key}] migrated document failed verification: {verification['problems']} (left at '{stage2.as_posix()}')")
@@ -2165,7 +2169,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
         layout_fig, missing_s8_scatters = drop_missing_figs8_scatter_slots(layout_fig, fig.inputs.joinpath(date))
     choice = select_inputs(layout_fig, date, settle_seconds=settle_seconds)
     folder = choice.folder
-    assert_inside(folder, manifest.sandbox, f'[{fig.key}] inputs folder')
+    assert_inside(folder, manifest.inputs_root, f'[{fig.key}] inputs folder')
     if (fig.key == FIGS8_KEY) and (not missing_s8_scatters):
         layout_fig, missing_s8_scatters = drop_missing_figs8_scatter_slots(layout_fig, folder)
     q = query_document(client, master, fig4_layout_needles(layout_fig) if fig.key == FIG4_KEY else [SLOT_PREFIX])
@@ -2263,7 +2267,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
             inactive = fig4_inactive_slot_names(separate_laps_pbes_figures)
         elif fig.key == FIGS8_KEY:
             inactive = figs8_inactive_slot_names(figures_config_dict, layout_fig=layout_fig)
-        verification = verify_master(client, tmp, layout_fig, expected_pdfs=pdfs, sandbox=manifest.sandbox, inactive_slot_names=inactive)
+        verification = verify_master(client, tmp, layout_fig, expected_pdfs=pdfs, sandbox=manifest.inputs_root, inactive_slot_names=inactive)
         if fig.key == FIG4_KEY:
             overlay_verification = verify_fig4_overlays(client, tmp, layout_fig)
             letter_verification = verify_fig4_letters(client, tmp)
@@ -2487,7 +2491,7 @@ def build_from_notebook(figure_names: Optional[Sequence[str]], *, date: str, out
 
     ``figure_names`` uses the notebook labels (``Figure 2``, ``Figure 3``, ``Figure 4``, ``Figure 5``, ``Figure S2``, ``Figure S7``, ``Figure S8``, ...). ``None`` selects every mapped figure.
     Names with no manifest entry (``Figure S9``) are skipped. Held figures are exported as they stand, without relinking.
-    Finals go to ``figures/_final/<date>/`` unless ``out_dir`` is set. Dropbox inputs are copied into the testing tree first when ``sync`` is true.
+    Finals go to ``<testing>/_final/<date>/`` unless ``out_dir`` is set. Working masters are refreshed from the paper Figures folder first when ``sync`` is true.
     ``figures_config_dict`` is the same config passed to ``FigureS8.main_all_figs``. Figure 4 reads ``separate_laps_pbes_figures``; Figure S8 reads ``overlay_filter_panels``, ``summary_bar_primary``, and ``separate_laps_pbes_figures``.
     Figure 5 reads ``export_type`` (``by_session``, ``by_animal``, or ``across_all_animals``) from ``figures_config_dict['Figure 5']`` or a bare Figure 5 config dict.
     Figure 2 and Figure 3 use the dated ``Fig2a``/``Fig2b`` and ``Fig3a``/``Fig3b``/``C_Data`` panels. Figure 5 places the mosaic and legends for the chosen export at native size.
@@ -2523,7 +2527,7 @@ def _print(obj: Any) -> None:
 
 
 def sync_testing_tree_from_dropbox(sandbox: Path, *, dry_run: bool = False) -> Dict[str, List[str]]:
-    """Refresh the local testing tree from Dropbox via :func:`copy_dropbox_figures.sync` (inputs always; masters kept)."""
+    """Refresh the Dropbox working masters from the paper Figures folder via :func:`copy_dropbox_figures.sync` (masters kept unless rewritten by the notebook)."""
     log = sync_dropbox_figures(DROPBOX_FIGURES_SOURCE, sandbox, n_dates=2, refresh=False, dry_run=dry_run)
     sys.stderr.write(f"synced Dropbox -> {sandbox.as_posix()}: " + ', '.join(f'{k}={len(v)}' for k, v in log.items()) + '\n')
     return log

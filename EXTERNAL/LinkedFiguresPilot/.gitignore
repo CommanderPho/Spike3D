@@ -1,5 +1,7 @@
-# Copies of the paper figures and generated reports: large, private, and reproducible with copy_dropbox_figures.py
+# Generated reports and leftover local copies: large, private, and not part of the Spike3D code tree
 figures/
+overlays/
 reports/
+_sync_log.json
 __pycache__/
 .pytest_cache/

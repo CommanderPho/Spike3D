@@ -2,9 +2,11 @@
 
 This replaces **step 2** of the paper-figure workflow: the `VectorCraft_Scripting.ipynb` cells that swapped updated panels into the master figures. Those cells needed hardcoded `figs_layer_geometry` rects, a hand-typed input date, and a live VectorCraft window.
 
-**Step 1 does not change.** `PhoDibaPaper2024_FULL_ARCHIVE_*.ipynb` still writes panel SVGs into `Figures/UneditedSources/<Figure>/Inputs/<YYYY-MM-DD>/`. After that export, the same notebook calls `build_from_notebook` so only those figures are composed. Their Dropbox output folders are only read, apart from the panel PDFs described under [How it works](#how-it-works). The masters that get rewritten are the copies in `./figures`.
+**Step 1 does not change.** `PhoDibaPaper2024_FULL_ARCHIVE_*.ipynb` still writes panel SVGs into `Figures/UneditedSources/<Figure>/Inputs/<YYYY-MM-DD>/`. After that export, the same notebook calls `build_from_notebook` so only those figures are composed. Their Dropbox output folders are only read, apart from the panel PDFs described under [How it works](#how-it-works). The masters that get rewritten are the working copies in Dropbox `Figures/LinkedFiguresPilot/`.
 
 On 2026-12-24 the supplemental masters moved from `UneditedSources/Figure S*/` to the top of each Figures tree, beside `Artboard 1.pdf`. Inputs, session tables, source art, and example bundles stayed nested.
+
+Code, the manifest, tests, and this README stay in Spike3D `EXTERNAL/LinkedFiguresPilot`. Dropbox keeps only the working masters, `overlays/`, and `_final/` under `Figures/LinkedFiguresPilot/`. The live paper masters stay at the top of `Figures/`.
 
 ## How it works
 
@@ -21,7 +23,7 @@ On 2026-12-24 the supplemental masters moved from `UneditedSources/Figure S*/` t
   A figure whose slots already show newer inputs is never stepped back to an older folder unless you pass `--date`.
 - **Each update** relinks into a temp copy beside the master, then checks it with `verify_master` (Figure 4 also checks the helper-arrow overlays):
   - each slot is one visible, linked, current Placed Document;
-  - each link lies inside the tree;
+  - each link lies inside the paper `Figures` folder;
   - no other link of the master is missing;
   - Figure 4 helper-arrow overlays are present, visible, and at their saved bounds.
   - Figure 4 panel letters `a`/`b`/`c`/`d` are present, visible, and at their saved bounds.
@@ -42,10 +44,10 @@ On 2026-12-24 the supplemental masters moved from `UneditedSources/Figure S*/` t
 
 | Tree | Root | Used when |
 |---|---|---|
-| `testing` (default) | `./figures`, the copies made by `copy_dropbox_figures.py` | always, unless `--tree deploy` |
+| `testing` (default) | Dropbox `Figures/LinkedFiguresPilot`, the working masters | always, unless `--tree deploy` |
 | `deploy` | the paper's `Figures` folder | only with `--tree deploy` |
 
-Every master, inputs folder and output path must resolve inside the chosen tree, or nothing runs.
+Every master and final must resolve inside the chosen tree. Panel Inputs resolve against the paper `Figures` folder. Overlay SVGs resolve against `Figures/LinkedFiguresPilot`.
 
 ## Figure states
 
@@ -72,7 +74,7 @@ $py = "..\VectorCraft_Scripting\.venv\Scripts\python.exe"
 & $py linked_figures.py migrate --figures fig5         # one-time per figure: writes <master>__LINKED_REVIEW.pdf + report
 & $py linked_figures.py migrate --figures fig5 --apply # one-time: rewrites the master (backed up to _BAK/)
 & $py linked_figures.py update --figures fig4 --dry-run
-& $py copy_dropbox_figures.py --refresh                        # refresh the testing copies from the deploy tree
+& $py copy_dropbox_figures.py --refresh                        # refresh the working masters from the paper Figures folder
 & $py -m pytest -q tests                               # offline unit tests
 ```
 
@@ -102,16 +104,15 @@ linked_figures_build = build_from_notebook(enabled_figure_names, date=active_fig
 # linked_figures_build = build_from_notebook(..., out_dir=Path(r'E:/somewhere/finals'))
 ```
 
-`build_from_notebook` syncs Dropbox inputs into `./figures`, relinks the testing-tree masters for the mapped names (`Figure 2`→`fig2`, `Figure 3`→`fig3`, `Figure 4`→`fig4`, `Figure 5`→`fig5`, `Figure S2`→`figS2`, `Figure S3`→`figS3`, `Figure S4`→`figS4`, `Figure S7`→`figS7`, `Figure S8`→`figS8`), and writes finals to `figures/_final/<date>/` unless `out_dir` is set. `Figure S9` has no manifest entry and is skipped. Held figures are exported as they stand. Figure S7 is static: the notebook already stacks its panels into the top-level master PDF and SVG, and `copy_dropbox_figures` refreshes those notebook-written files on each sync. Figure 2 places the notebook `Fig2a`/`Fig2b` panels and hides the restyled data/axis/title overlays; Figure 3 places `Fig3a`/`Fig3b`/`C_Data`; Figure 5 places the mosaic and legends for `export_type` (`by_session`, `by_animal`, or `across_all_animals`; default `by_animal`) at native size.
+`build_from_notebook` refreshes the Dropbox working masters from the paper Figures folder, relinks those working masters for the mapped names (`Figure 2`→`fig2`, `Figure 3`→`fig3`, `Figure 4`→`fig4`, `Figure 5`→`fig5`, `Figure S2`→`figS2`, `Figure S3`→`figS3`, `Figure S4`→`figS4`, `Figure S7`→`figS7`, `Figure S8`→`figS8`), and writes finals to `Figures/LinkedFiguresPilot/_final/<date>/` unless `out_dir` is set. Panel Inputs are read from `Figures/UneditedSources/<Figure>/Inputs/` and are not copied. `Figure S9` has no manifest entry and is skipped. Held figures are exported as they stand. Figure S7 is static: the notebook already stacks its panels into the top-level master PDF and SVG, and `copy_dropbox_figures` refreshes those notebook-written files on each sync. Figure 2 places the notebook `Fig2a`/`Fig2b` panels and hides the restyled data/axis/title overlays; Figure 3 places `Fig3a`/`Fig3b`/`C_Data`; Figure 5 places the mosaic and legends for `export_type` (`by_session`, `by_animal`, or `across_all_animals`; default `by_animal`) at native size.
 
 Pass the same `_figures_config_dict` used by `FigureS8.main_all_figs`. Figure 4 reads `separate_laps_pbes_figures`: `true` keeps the split Laps/PBEs 2-bar slots; `false` (the default, matching `main_all_figs`) places the combined `Figure 4_SummaryStats_all_perTimeBin` panel to the right of the scatters and widens the artboard. `update` / `build` also place the printable `Fig4a_ShortLongArrowAxis_y` and `Fig4b_ShortLongArrowAxis_y` helper arrows on `Layer 2` at the bounds saved in the manifest, using the exported overlay SVGs when those named groups are missing. They also keep panel letters `a`/`b` on the scatter rows, `c` beside the summary panel, and `d` on the posterior-examples row. Figure S8 reads `overlay_filter_panels` for the S8a/S8b scatter slots and `summary_bar_primary` for slot `c` (for example `confident_long_like_share` or `diff_of_diff` uses `Figure S8_SummaryStats_all_perTimeBin`). Figure 5 reads `export_type` from `figures_config_dict` (either `figures_config_dict=_fig5_linked_figs_config` or `figures_config_dict={'Figure 5': _fig5_linked_figs_config}`): `by_animal` uses `Figure5_by_animal_soft_Pr_LongShort`, `across_all_animals` uses `Figure5_sum_across_animals_soft_Pr_LongShort`, and `by_session` uses `Figure5_by_session_soft_Pr_LongShort`. CLI `build` / `update` / `verify` take `--separate-laps-pbes-figures` or `--no-separate-laps-pbes-figures` for Figure 4; Figure S8 and Figure 5 use the notebook config when `build_from_notebook` is given `figures_config_dict`.
 
 `copy_dropbox_figures.py` options:
-- `--dates N|all`: how many dated folders to copy per figure.
-- `--refresh`: replace pilot copies that differ from the source; old copies go to `figures/_replaced/<time>/`.
+- `--refresh`: replace working masters that differ from the paper masters; old copies go to `_replaced/<time>/`.
 - `--dry-run`.
 
-Without `--refresh`, existing pilot files are kept, so a migrated pilot master survives a re-sync.
+Without `--refresh`, existing working masters are kept, so a migrated working master survives a re-sync. Inputs are not copied.
 
 ## Moving a figure to the deploy tree
 
@@ -127,8 +128,8 @@ To release a held figure: fix the layout or content, remove its `hold` line, the
 
 - `linked_figures.py`: the pipeline and its CLI.
 - `figure_manifest.toml`: the figure list.
-- `overlays/fig4/`: SVG copies of the Figure 4 Short/Long helper arrows.
-- `copy_dropbox_figures.py`: makes the pilot copies.
+- `copy_dropbox_figures.py`: refreshes the Dropbox working masters from the paper Figures folder.
 - `tests/`: offline tests. A fake `vectorcraft-cli` covers verification and the up-to-date/kept paths.
-- `figures/` and `reports/`: pilot copies and reports (git-ignored).
+- `reports/`: local reports (git-ignored).
+- Dropbox `Figures/LinkedFiguresPilot/`: working masters, `overlays/fig4/` helper-arrow SVGs, and `_final/` outputs.
 - `reports/_earlier_runs_in_real_tree/`: the first S8 trials, which ran in the deploy tree before this folder existed.
