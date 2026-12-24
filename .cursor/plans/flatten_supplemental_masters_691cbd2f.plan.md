@@ -4,19 +4,19 @@ overview: Move supplemental main figure PDF/SVG masters to top-level Figures/, k
 todos:
   - id: move-deploy-masters
     content: Move Dropbox paper supplemental masters to top-level Figures/, replacing symlinks with the current nested paper files
-    status: pending
+    status: completed
   - id: move-testing-masters
     content: Move LinkedFiguresPilot testing and Dropbox _SCRATCH testing masters to each tree root without overwriting them with Dropbox paper files
-    status: pending
+    status: completed
   - id: update-linkedfigures
     content: Update figure_manifest.toml, copy_dropbox_figures.py, linked_figures comments, and LinkedFiguresPilot README for top-level S masters
-    status: pending
+    status: completed
   - id: update-notebook-s7
     content: Point FULL_ARCHIVE S7 compose writes at top-level Figures/ while leaving Inputs and example bundles nested
-    status: pending
+    status: completed
   - id: document-move
     content: Document the old nested to new top-level paths in Figures/README.md and the prepub checklist
-    status: pending
+    status: completed
 isProject: false
 ---
 

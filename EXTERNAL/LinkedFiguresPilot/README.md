@@ -4,6 +4,8 @@ This replaces **step 2** of the paper-figure workflow: the `VectorCraft_Scriptin
 
 **Step 1 does not change.** `PhoDibaPaper2024_FULL_ARCHIVE_*.ipynb` still writes panel SVGs into `Figures/UneditedSources/<Figure>/Inputs/<YYYY-MM-DD>/`. After that export, the same notebook calls `build_from_notebook` so only those figures are composed. Their Dropbox output folders are only read, apart from the panel PDFs described under [How it works](#how-it-works). The masters that get rewritten are the copies in `./figures`.
 
+On 2026-12-24 the supplemental masters moved from `UneditedSources/Figure S*/` to the top of each Figures tree, beside `Artboard 1.pdf`. Inputs, session tables, source art, and example bundles stayed nested.
+
 ## How it works
 
 - **Slots.** Every generated panel in a master is a **linked PDF**: a VectorCraft Placed Document named `slot:<name>`, linked to `<inputs>/<date>/<file>.pdf`.
@@ -25,7 +27,7 @@ This replaces **step 2** of the paper-figure workflow: the `VectorCraft_Scriptin
   - Figure 4 panel letters `a`/`b`/`c`/`d` are present, visible, and at their saved bounds.
 
   Only then is the master backed up to `_BAK/` and swapped in. If any check fails, nothing is swapped.
-- **Symlinked masters.** For the S figures, `Figures/figS*.pdf` are symlinks into `UneditedSources/`. The swap writes the real file, so the symlink stays.
+- **Top-level masters.** Every master, including the supplemental figures, is a real file at the top of the tree (`Artboard 1.pdf`, `figS1_ExperimentalSetup.pdf`, …). Panel Inputs stay under `UneditedSources/<Figure>/Inputs/`.
 - **SVG-only panels.** Each one is rendered to a PDF beside its SVG, by VectorCraft itself. This is the same rendering as placing the SVG. When art spills past the SVG page (e.g. a matplotlib legend), the page is fitted to the art so nothing is clipped. Matplotlib mathtext that VectorCraft would ligate (the `ff` bases on the extreme-occupancy summary titles) is split into one letter per text run on a temporary copy before that render; the notebook SVG is not edited. A panel PDF built before that prep is rendered again on the next `build`/`update`.
 - **Warnings that need a look:**
   - a dated folder whose files were written on a different day than its name (the notebook's date is typed by hand);
@@ -36,7 +38,7 @@ This replaces **step 2** of the paper-figure workflow: the `VectorCraft_Scriptin
 
 ## Trees
 
-`figure_manifest.toml` lists the final figures (the `## Symlinked paths:` list in `FIGURES_FINAL_PREPUB_CHECKLIST.md`, plus Figure S7) once. Their paths are relative to a **tree**:
+`figure_manifest.toml` lists the final figures (the `## Top-level master paths:` list in `FIGURES_FINAL_PREPUB_CHECKLIST.md`, plus Figure S7) once. Their paths are relative to a **tree**:
 
 | Tree | Root | Used when |
 |---|---|---|
@@ -100,7 +102,7 @@ linked_figures_build = build_from_notebook(enabled_figure_names, date=active_fig
 # linked_figures_build = build_from_notebook(..., out_dir=Path(r'E:/somewhere/finals'))
 ```
 
-`build_from_notebook` syncs Dropbox inputs into `./figures`, relinks the testing-tree masters for the mapped names (`Figure 2`→`fig2`, `Figure 3`→`fig3`, `Figure 4`→`fig4`, `Figure 5`→`fig5`, `Figure S2`→`figS2`, `Figure S3`→`figS3`, `Figure S4`→`figS4`, `Figure S7`→`figS7`, `Figure S8`→`figS8`), and writes finals to `figures/_final/<date>/` unless `out_dir` is set. `Figure S9` has no manifest entry and is skipped. Held figures are exported as they stand. Figure S7 is static: the notebook already stacks its panels into the master PDF, and `copy_dropbox_figures` refreshes that notebook-written master on each sync. Figure 2 places the notebook `Fig2a`/`Fig2b` panels and hides the restyled data/axis/title overlays; Figure 3 places `Fig3a`/`Fig3b`/`C_Data`; Figure 5 places the mosaic and legends for `export_type` (`by_session`, `by_animal`, or `across_all_animals`; default `by_animal`) at native size.
+`build_from_notebook` syncs Dropbox inputs into `./figures`, relinks the testing-tree masters for the mapped names (`Figure 2`→`fig2`, `Figure 3`→`fig3`, `Figure 4`→`fig4`, `Figure 5`→`fig5`, `Figure S2`→`figS2`, `Figure S3`→`figS3`, `Figure S4`→`figS4`, `Figure S7`→`figS7`, `Figure S8`→`figS8`), and writes finals to `figures/_final/<date>/` unless `out_dir` is set. `Figure S9` has no manifest entry and is skipped. Held figures are exported as they stand. Figure S7 is static: the notebook already stacks its panels into the top-level master PDF and SVG, and `copy_dropbox_figures` refreshes those notebook-written files on each sync. Figure 2 places the notebook `Fig2a`/`Fig2b` panels and hides the restyled data/axis/title overlays; Figure 3 places `Fig3a`/`Fig3b`/`C_Data`; Figure 5 places the mosaic and legends for `export_type` (`by_session`, `by_animal`, or `across_all_animals`; default `by_animal`) at native size.
 
 Pass the same `_figures_config_dict` used by `FigureS8.main_all_figs`. Figure 4 reads `separate_laps_pbes_figures`: `true` keeps the split Laps/PBEs 2-bar slots; `false` (the default, matching `main_all_figs`) places the combined `Figure 4_SummaryStats_all_perTimeBin` panel to the right of the scatters and widens the artboard. `update` / `build` also place the printable `Fig4a_ShortLongArrowAxis_y` and `Fig4b_ShortLongArrowAxis_y` helper arrows on `Layer 2` at the bounds saved in the manifest, using the exported overlay SVGs when those named groups are missing. They also keep panel letters `a`/`b` on the scatter rows, `c` beside the summary panel, and `d` on the posterior-examples row. Figure S8 reads `overlay_filter_panels` for the S8a/S8b scatter slots and `summary_bar_primary` for slot `c` (for example `confident_long_like_share` or `diff_of_diff` uses `Figure S8_SummaryStats_all_perTimeBin`). Figure 5 reads `export_type` from `figures_config_dict` (either `figures_config_dict=_fig5_linked_figs_config` or `figures_config_dict={'Figure 5': _fig5_linked_figs_config}`): `by_animal` uses `Figure5_by_animal_soft_Pr_LongShort`, `across_all_animals` uses `Figure5_sum_across_animals_soft_Pr_LongShort`, and `by_session` uses `Figure5_by_session_soft_Pr_LongShort`. CLI `build` / `update` / `verify` take `--separate-laps-pbes-figures` or `--no-separate-laps-pbes-figures` for Figure 4; Figure S8 and Figure 5 use the notebook config when `build_from_notebook` is given `figures_config_dict`.
 
@@ -116,7 +118,7 @@ Without `--refresh`, existing pilot files are kept, so a migrated pilot master s
 Do these one figure at a time, in the order S8, 4, 3, 2, then the held ones once each decision is made:
 
 1. **Review in the testing tree.** Run `migrate --figures <k>`, then compare the review PDF and `reports/<time>_<k>_migrate-review/` with the original.
-2. **Migrate the real master.** Run `migrate --tree deploy --figures <k> --apply`. The original goes to `_BAK/<stem>_<time>_pre-migrate.pdf` beside it, so copying that back undoes the step.
+2. **Migrate the real master.** Run `migrate --tree deploy --figures <k> --apply`. The original goes to `_BAK/<stem>_<time>_pre-migrate.pdf` at the tree root, so copying that back undoes the step.
 3. **Build.** From then on, `build --tree deploy` keeps the figure current.
 
 To release a held figure: fix the layout or content, remove its `hold` line, then go through steps 1–3.

@@ -9,8 +9,9 @@
 # `deploy` is the paper's Figures folder and is used only with `--tree deploy`. Every master, inputs folder and output
 # path must resolve inside the chosen tree, or nothing runs.
 #
-# The final figures are the ones under "## Symlinked paths:" in FIGURES_FINAL_PREPUB_CHECKLIST.md. Masters of the S
-# figures live under UneditedSources/; `published` is the symlink at the top of Figures/ that the paper uses.
+# The final figures are the ones under "## Top-level master paths:" in FIGURES_FINAL_PREPUB_CHECKLIST.md. Every master,
+# including the supplemental figures, is a real file at the top of the tree, beside `Artboard 1.pdf`. Panel Inputs stay
+# under UneditedSources/. `published` is only needed when the paper name differs from `master`.
 #
 # Per figure:
 #   master, inputs        paths in the tree
@@ -203,16 +204,14 @@ ignore_files = [
 
 [[figure]]
 key = "figS1"
-master = "UneditedSources/Figure S1 - Detailed Experimental Setup/figS1_ExperimentalSetup.pdf"
-published = "figS1_ExperimentalSetup.pdf"
+master = "figS1_ExperimentalSetup.pdf"
 static = true
 note = "Session tables are written by the notebook to the figure folder itself, not to a dated Inputs folder."
 
 
 [[figure]]
 key = "figS2"
-master = "UneditedSources/Figure S2 - Map-Based Context Decoder Walkthru/figS2_Map-BasedContextDecoderWalkthru.pdf"
-published = "figS2_Map-BasedContextDecoderWalkthru.pdf"
+master = "figS2_Map-BasedContextDecoderWalkthru.pdf"
 inputs = "UneditedSources/Figure S2 - Map-Based Context Decoder Walkthru/Inputs"
 ignore_files = ["figS2_walkthru_Epoch[0]", "figS2_walkthru_Epoch[5]", "figS2_walkthru_Epoch[8]"]
 hold = "The only figS2_walkthru panel in the master (Epoch[2]) sits on the pasteboard (x=500 > 468 pt artboard), so it does not print; panel c is empty. Place it in the layout first."
@@ -225,8 +224,7 @@ hold = "The only figS2_walkthru panel in the master (Epoch[2]) sits on the paste
 
 [[figure]]
 key = "figS3"
-master = "UneditedSources/Figure S3 - Effect of Time Bin Duration on Decoding Performance/figS3_TimeBinDurationOnDecodingPerform.pdf"
-published = "figS3_TimeBinDurationOnDecodingPerform.pdf"
+master = "figS3_TimeBinDurationOnDecodingPerform.pdf"
 inputs = "UneditedSources/Figure S3 - Effect of Time Bin Duration on Decoding Performance/Inputs"
 hold = "The S3 Inputs (2026-12-04..09) show a single time-bin size (like Figure 4), while the master shows several bin sizes in colour. Check the notebook's S3 output before relinking."
 
@@ -248,8 +246,7 @@ hold = "The S3 Inputs (2026-12-04..09) show a single time-bin size (like Figure 
 
 [[figure]]
 key = "figS4"
-master = "UneditedSources/Figure S4 - Anticipation of Short Track in Map-Based Decoder/figS4_Anticipation.pdf"
-published = "figS4_Anticipation.pdf"
+master = "figS4_Anticipation.pdf"
 inputs = "UneditedSources/Figure S4 - Anticipation of Short Track in Map-Based Decoder/Inputs"
 hold = "The master's panels a/b (groups from 2026-10-19) are a different design from the new *_S4a panels; a migrate review overlaps them. Re-lay out S4 by hand with the new panels first."
 # Panel c is empty in the layout: place the summary there by hand once (then give it a slot), or keep it ignored.
@@ -270,22 +267,20 @@ ignore_files = ["Figure S4_SummaryStats_all_perTimeBin"]
 
 [[figure]]
 key = "figS6"
-master = "UneditedSources/Figure S6 - Heuristic for Detecting Spatial Replay/figS6_ HeuristicForDetectingSpatialReplay.pdf"
-published = "figS6_ HeuristicForDetectingSpatialReplay.pdf"
+master = "figS6_ HeuristicForDetectingSpatialReplay.pdf"
 static = true
 
 
 [[figure]]
 key = "figS7"
-master = "UneditedSources/Figure S7 - Demonstration of our Heuristic Algorithms for Detecting Trajectory-like Replay/figS7_HeuristicSubsequencesAlgorithm.pdf"
+master = "figS7_HeuristicSubsequencesAlgorithm.pdf"
 static = true
-note = "The notebook stacks the PLI and map-step panels into this PDF. The paper currently points at the sibling SVG; there is no top-level PDF symlink."
+note = "The notebook stacks the PLI and map-step panels into this top-level PDF and the sibling SVG. The paper currently includes the SVG."
 
 
 [[figure]]
 key = "figS8"
-master = "UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/figS8_EffectHeuristicFiltering_perTimeBin.pdf"
-published = "figS8_EffectHeuristicFiltering_perTimeBin.pdf"
+master = "figS8_EffectHeuristicFiltering_perTimeBin.pdf"
 inputs = "UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/Inputs"
 # One artboard, top to bottom: a (S8a), b (S8b), c (primary summary).
 # When the notebook passes figures_config_dict, slot c follows summary_bar_primary

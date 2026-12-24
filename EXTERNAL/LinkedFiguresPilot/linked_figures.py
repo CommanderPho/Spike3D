@@ -203,7 +203,7 @@ class FigureSpec:
     ignore_files: Tuple[str, ...] = ()
     purge_hidden_containing: Tuple[str, ...] = ()
     static: bool = False  ## no generated panels: only verified and exported
-    published: Optional[Path] = None  ## the name the paper uses (e.g. a symlink at the top of Figures/), when not `master`
+    published: Optional[Path] = None  ## the name the paper uses, when it is not `master`
     note: str = ''
     hold: str = ''  ## why this figure is not relinked yet (a layout/content decision is pending); `build` exports it as is
     overlays: Tuple[OverlaySpec, ...] = ()  ## named decorations placed at saved bounds
@@ -1224,7 +1224,7 @@ def verify_master(client: VectorCraftClient, path: Path, fig: FigureSpec, expect
 
 
 def check_published(fig: FigureSpec) -> List[str]:
-    """``published`` (e.g. a symlink at the top of Figures/) must lead to the master; absent in this tree is fine."""
+    """``published`` must lead to the master when it is set; absent in this tree is fine."""
     pub = fig.published
     if pub is None or (not pub.exists() and not pub.is_symlink()):
         return []

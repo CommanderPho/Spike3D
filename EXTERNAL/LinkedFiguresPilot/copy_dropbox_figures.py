@@ -1,15 +1,14 @@
 """Copy the real paper figures into this pilot's ``figures/`` folder, so the pilot never touches the originals.
 
 Reads (never writes) the real ``Figures`` tree and mirrors, under ``figures/`` with the same relative paths:
-  * every master: each ``*.pdf`` at the top of ``Figures`` (symlinks are followed and the real file is copied to the
-    path it lives at, e.g. ``UneditedSources/Figure S8 - .../figS8_....pdf``), plus ``UneditedSources/*/*.pdf`` masters
-    that have no top-level PDF (Figure S7);
+  * every master: each ``*.pdf`` at the top of ``Figures`` (copied to that same top-level name), plus the
+    notebook-written Figure S7 SVG when it is present at the top of ``Figures``;
   * the newest ``--dates`` dated folders (``YYYY-MM-DD``) of every ``UneditedSources/*/Inputs``.
 
 Inputs always mirror the source: they are the notebook's output and the pilot never edits them, so a changed input
 replaces its pilot copy (and the panel PDF the pipeline built from the old SVG is set aside, to be rebuilt). Masters
-the pilot has rewritten (migrated / updated) are kept unless ``--refresh``. Notebook-written masters with no top-level
-PDF (Figure S7) are refreshed on each sync. Replaced pilot files are moved to
+the pilot has rewritten (migrated / updated) are kept unless ``--refresh``. The notebook-written Figure S7 PDF/SVG
+are refreshed on each sync. Replaced pilot files are moved to
 ``figures/_replaced/<timestamp>/`` rather than overwritten. A ``figures/_sync_log.json`` records what came from where.
 
     python copy_dropbox_figures.py [--dates 2|all] [--refresh] [--dry-run] [--source <Figures>]
@@ -32,38 +31,44 @@ DEFAULT_SOURCE: Path = Path('E:/Dropbox (Personal)/Active/Kamran Diba Lab/Pho-Ka
 DEFAULT_DEST: Path = HERE.joinpath('figures')
 DATE_DIR_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 SKIP_NAMES = {'desktop.ini', 'thumbs.db', '.ds_store'}
+NOTEBOOK_WRITTEN_MASTERS = {
+    'figS7_HeuristicSubsequencesAlgorithm.pdf',
+    'figS7_HeuristicSubsequencesAlgorithm.svg',
+}
 
 
 def master_copies(source: Path) -> Iterator[Tuple[Path, Path, str]]:
-    """``(real source file, path relative to source, kind)`` for each master PDF.
+    """``(real source file, path relative to source, kind)`` for each master.
 
-    Top-level ``*.pdf`` files are followed through symlinks. Figure-folder PDFs that have no top-level
-    PDF (Figure S7, whose published file is an SVG) are copied from ``UneditedSources/*/*.pdf`` and
-    marked ``generated_master`` so a later notebook rewrite replaces the pilot copy.
+    Top-level ``*.pdf`` files are copied to the same top-level name. A leftover symlink is followed for the
+    file contents, but the destination stays the listed top-level name. Figure S7 PDF/SVG are marked
+    ``generated_master`` so a later notebook rewrite replaces the pilot copy.
     """
     seen: set = set()
     source_real = source.resolve()
     for entry in sorted(source.glob('*.pdf')):
-        real = entry.resolve()
-        try:
-            rel = real.relative_to(source_real)
-        except ValueError:  ## a link pointing outside the Figures tree: keep it at the top level under its own name
-            rel = Path(entry.name)
-        seen.add(rel)
-        yield real, rel, 'master'
-    ## END for entry in sorted(source.glob('*.pdf'))...
-
-    for entry in sorted(source.joinpath('UneditedSources').glob('*/*.pdf')):
-        real = entry.resolve()
-        try:
-            rel = real.relative_to(source_real)
-        except ValueError:
-            continue
+        real = entry.resolve() if entry.exists() or entry.is_symlink() else entry
+        rel = Path(entry.name)
         if rel in seen:
             continue
         seen.add(rel)
-        yield real, rel, 'generated_master'
-    ## END for entry in sorted(source.joinpath('UneditedSources').glob('*/*.pdf'))...
+        kind = 'generated_master' if entry.name in NOTEBOOK_WRITTEN_MASTERS else 'master'
+        yield real, rel, kind
+    ## END for entry in sorted(source.glob('*.pdf'))...
+
+    svg_name = 'figS7_HeuristicSubsequencesAlgorithm.svg'
+    svg_entry = source.joinpath(svg_name)
+    if svg_entry.exists() or svg_entry.is_symlink():
+        real = svg_entry.resolve()
+        try:
+            real.relative_to(source_real)
+        except ValueError:
+            real = svg_entry
+        rel = Path(svg_name)
+        if rel not in seen:
+            seen.add(rel)
+            yield real, rel, 'generated_master'
+    ## END if svg_entry.exists() or svg_entry.is_symlink()...
 
 
 def _has_files(folder: Path) -> bool:
