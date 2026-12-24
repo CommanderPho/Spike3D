@@ -26,6 +26,10 @@
 #   [[figure.slot]]       name (object "slot:<name>"), file (stem in the dated folder), legacy_name (+ legacy_kind) of
 #                         the embedded panel `migrate` replaces once
 #   [[figure.overlay]]    named master decoration placed at saved bounds (Figure 4 Short/Long helper arrows)
+#   [[figure.label]]      live text in the master (Figure 5 panel letters and x-axis labels): name (Type object), text, layer,
+#                         slot + dx/dy (label's top-left minus the slot's top-left, pt; dy counts from the slot's bottom
+#                         edge with anchor = "bottom"), and when_files (shown only while the slot links one of these stems).
+#                         Font and size live in the master, not here.
 
 version = 2
 default_tree = "testing"
@@ -205,6 +209,65 @@ ignore_files = [
   name = "F5_endcap_legend"
   file = "Figure5_by_animal_soft_Pr_LongShort_endcap_legend"
   legacy_name = "Figure5_by_animal_soft_Pr_endcap_legend.svg"
+
+  # Panel letters (Arial 12 pt, as in Figures 1-4) and x-axis labels (Arial 8.08 pt, as the panel's own axis text).
+  # They fit the 2x2 across-all-animals mosaic only, so they are hidden for the taller per-animal / per-session mosaics.
+  # The artboard grows to hold the x-axis labels.
+  [[figure.label]]
+  name = "a"
+  text = "a"
+  layer = "SubfigureLetters"
+  slot = "F5_by_animal"
+  dx = -4.973
+  dy = 8.489
+  when_files = ["Figure5_sum_across_animals_soft_Pr_LongShort", "Figure5_all_animals_separate_series_soft_Pr_LongShort"]
+
+  [[figure.label]]
+  name = "b"
+  text = "b"
+  layer = "SubfigureLetters"
+  slot = "F5_by_animal"
+  dx = 242.027
+  dy = 8.489
+  when_files = ["Figure5_sum_across_animals_soft_Pr_LongShort", "Figure5_all_animals_separate_series_soft_Pr_LongShort"]
+
+  [[figure.label]]
+  name = "c"
+  text = "c"
+  layer = "SubfigureLetters"
+  slot = "F5_by_animal"
+  dx = -4.973
+  dy = 162.97
+  when_files = ["Figure5_sum_across_animals_soft_Pr_LongShort", "Figure5_all_animals_separate_series_soft_Pr_LongShort"]
+
+  [[figure.label]]
+  name = "d"
+  text = "d"
+  layer = "SubfigureLetters"
+  slot = "F5_by_animal"
+  dx = 242.027
+  dy = 162.97
+  when_files = ["Figure5_sum_across_animals_soft_Pr_LongShort", "Figure5_all_animals_separate_series_soft_Pr_LongShort"]
+
+  [[figure.label]]
+  name = "xlabel_pre"
+  text = "Track Position"
+  layer = "AxisLabels"
+  slot = "F5_by_animal"
+  dx = 122.097
+  dy = 0.597
+  anchor = "bottom"
+  when_files = ["Figure5_sum_across_animals_soft_Pr_LongShort", "Figure5_all_animals_separate_series_soft_Pr_LongShort"]
+
+  [[figure.label]]
+  name = "xlabel_post"
+  text = "Track Position"
+  layer = "AxisLabels"
+  slot = "F5_by_animal"
+  dx = 329.203
+  dy = 0.597
+  anchor = "bottom"
+  when_files = ["Figure5_sum_across_animals_soft_Pr_LongShort", "Figure5_all_animals_separate_series_soft_Pr_LongShort"]
 
 
 [[figure]]

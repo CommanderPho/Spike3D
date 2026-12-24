@@ -196,6 +196,18 @@ class OverlaySpec:
 
 
 @dataclass(frozen=True)
+class LabelSpec:
+    name: str  ## name of the Type object in the master, e.g. "a" or "xlabel_pre"
+    text: str
+    layer: str  ## printable layer that holds it; every label on one layer shares one text style
+    slot: str  ## the slot it is positioned against
+    dx: float  ## label left edge minus slot left edge (pt)
+    dy: float  ## top of the label's type bounds minus the slot's ``anchor`` edge (pt)
+    anchor: str = 'top'  ## slot edge ``dy`` counts from: 'top', or 'bottom' for a label below the panel (it follows a panel that grows)
+    when_files: Tuple[str, ...] = ()  ## shown only while the slot links one of these file stems (empty: always)
+
+
+@dataclass(frozen=True)
 class FigureSpec:
     key: str
     master: Path  ## the master file (as listed; may be a symlink, see `master_file`)
@@ -208,6 +220,7 @@ class FigureSpec:
     note: str = ''
     hold: str = ''  ## why this figure is not relinked yet (a layout/content decision is pending); `build` exports it as is
     overlays: Tuple[OverlaySpec, ...] = ()  ## named decorations placed at saved bounds
+    labels: Tuple[LabelSpec, ...] = ()  ## live text in the master (panel letters, axis labels) kept in place relative to a slot
 
     @property
     def relinked(self) -> bool:
@@ -471,19 +484,26 @@ def parse_manifest(data: Mapping[str, Any], *, path: Path, tree: Optional[str] =
                                      layer=str(o.get('layer') or FIG4_OVERLAY_LAYER), source_name=str(o.get('source_name') or FIG4_OVERLAY_SOURCE_NAME),
                                      file=_resolve_rel(overlays_root, str(o['file'])) if o.get('file') else None)
                          for o in (fig.get('overlay') or []))
+        labels = tuple(LabelSpec(name=str(l['name']), text=str(l['text']), layer=str(l['layer']), slot=str(l['slot']), dx=float(l['dx']), dy=float(l['dy']), anchor=str(l.get('anchor') or 'top'),
+                                 when_files=tuple(str(f) for f in (l.get('when_files') or ()))) for l in (fig.get('label') or []))
         assert slots or static, f"figure {key!r} has no [[figure.slot]] entries (mark it `static = true` if it has no generated panels)"
         assert not (static and slots), f"figure {key!r} is static but lists slots"
         slot_names = [s.name for s in slots]
         assert len(set(slot_names)) == len(slot_names), f"figure {key!r} has duplicate slot names {slot_names}"
         overlay_names = [o.name for o in overlays]
         assert len(set(overlay_names)) == len(overlay_names), f"figure {key!r} has duplicate overlay names {overlay_names}"
+        label_names = [l.name for l in labels]
+        assert len(set(label_names)) == len(label_names), f"figure {key!r} has duplicate label names {label_names}"
+        unknown_slots = sorted({l.slot for l in labels} - set(slot_names))
+        assert not unknown_slots, f"figure {key!r} has labels on unknown slots {unknown_slots}"
+        assert all(l.anchor in ('top', 'bottom') for l in labels), f"figure {key!r} has a label whose anchor is not 'top' or 'bottom'"
         inputs = fig.get('inputs')
         assert static or inputs, f"figure {key!r} has slots but no `inputs` folder"
         published = fig.get('published')
         figures.append(FigureSpec(key=key, master=_resolve_rel(tree_root, str(fig['master'])), inputs=_resolve_rel(inputs_root, str(inputs)) if inputs else None, slots=slots,
                                   ignore_files=tuple(fig.get('ignore_files') or ()), purge_hidden_containing=tuple(fig.get('purge_hidden_containing') or ()),
                                   static=static, published=_resolve_rel(tree_root, str(published)) if published else None, note=str(fig.get('note') or ''),
-                                  hold=str(fig.get('hold') or ''), overlays=overlays))
+                                  hold=str(fig.get('hold') or ''), overlays=overlays, labels=labels))
     ## END for fig in data.get('figure')...
     reports_dir = _resolve_rel(root, str(data.get('reports_dir') or 'reports'))
     final_dir = _resolve_rel(tree_root, str(data.get('final_dir') or '_final'))
@@ -1262,7 +1282,147 @@ def verify_master(client: VectorCraftClient, path: Path, fig: FigureSpec, expect
         elif row.get('status') == 'modified':
             warns.append(f"link {row.get('name')!r} changed on disk since the master last read it: '{row.get('path')}'")
     ## END for row in q.check.get('links')...
-    return {'ok': not problems, 'problems': problems, 'warnings': warns, 'slots': slots}
+    result: Dict[str, Any] = {'ok': not problems, 'problems': problems, 'warnings': warns, 'slots': slots}
+    if fig.labels:
+        label_verification = verify_labels(client, path, fig)
+        problems.extend(label_verification['problems'])
+        result['labels'] = label_verification['labels']
+        result['ok'] = not problems
+    return result
+
+
+# ==================================================================================================================== #
+# Labels: live text in a master (panel letters, axis labels), listed as [[figure.label]] in the manifest               #
+# ==================================================================================================================== #
+
+def inspect_labels(client: VectorCraftClient, path: Path, labels: Sequence[LabelSpec]) -> Tuple[Dict[str, DocNode], Dict[str, Any]]:
+    """``(label name -> its Type object, layer name -> layer id)`` for the ``labels`` present in the master. A hidden layer counts as a hidden label."""
+    wanted = {(l.layer, l.name) for l in labels}
+    layer_names = list(dict.fromkeys(l.layer for l in labels))
+    q = query_document(client, path, layer_names)
+    found: Dict[str, DocNode] = {}
+    layer_ids: Dict[str, Any] = {}
+    for layer_name in layer_names:
+        layers = q.named(layer_name, 'Layer')
+        if len(layers) > 1:
+            raise ValueError(f"expected 1 '{layer_name}' layer, found {len(layers)}")
+        if not layers:
+            continue
+        layer = layers[0]
+        layer_ids[layer_name] = layer.id
+        inspected = _cmd_results(client.run(input=path, commands=[('document.inspect', {'ids': [layer.id], 'depth': 1, 'childLimit': 1000})]))[0] or {}
+        info = next((n for n in (inspected.get('nodes') or []) if n.get('id') == layer.id), {})
+        for child in info.get('children') or []:
+            name = str(child.get('name') or '')
+            if ((layer_name, name) not in wanted) or (kind_label(child.get('kind')).lower() != 'type'):
+                continue
+            if name in found:
+                raise ValueError(f"more than one label '{name}' on '{layer_name}'")
+            found[name] = DocNode(id=child['id'], name=name, kind='Type', visible=layer.visible and bool(child.get('visible', True)), locked=bool(child.get('locked', False)),
+                                  bounds=bounds_xywh(child.get('bounds')), ancestors=(layer.id,))
+        ## END for child in info.get('children')...
+    ## END for layer_name in layer_names...
+    return found, layer_ids
+
+
+def label_targets(query: DocQuery, labels: Sequence[LabelSpec]) -> Dict[str, Dict[str, Any]]:
+    """``{label name: {x, y, active}}`` from where each label's slot sits now and which file that slot links."""
+    targets: Dict[str, Dict[str, Any]] = {}
+    for label in labels:
+        named = query.named(f'{SLOT_PREFIX}{label.slot}')
+        if (len(named) != 1) or (not named[0].bounds):
+            raise ValueError(f"label '{label.name}': expected 1 'slot:{label.slot}' with bounds, found {len(named)}")
+        linked = str((query.link_of(named[0].id) or {}).get('path') or '')
+        linked_stem = Path(linked.replace('\\', '/')).stem
+        edge_y = float(named[0].bounds['y']) + (float(named[0].bounds['height']) if label.anchor == 'bottom' else 0.0)
+        targets[label.name] = {'x': float(named[0].bounds['x']) + label.dx, 'y': edge_y + label.dy, 'active': (not label.when_files) or (linked_stem in label.when_files)}
+    ## END for label in labels...
+    return targets
+
+
+def verify_labels(client: VectorCraftClient, path: Path, fig: FigureSpec) -> Dict[str, Any]:
+    """Check that every label the current layout shows is present, visible, in place and on the artboard, and that the others are hidden. Read-only."""
+    problems: List[str] = []
+    labels_out: Dict[str, Any] = {}
+    q = query_document(client, path, [SLOT_PREFIX])
+    try:
+        targets = label_targets(q, fig.labels)
+        found, _layer_ids = inspect_labels(client, path, fig.labels)
+    except ValueError as e:
+        return {'ok': False, 'problems': [f'[{fig.key}] {e}'], 'labels': labels_out}
+    for label in fig.labels:
+        target, node = targets[label.name], found.get(label.name)
+        if not target['active']:
+            if (node is not None) and node.visible:
+                problems.append(f"[{fig.key}] label '{label.name}' is visible but does not belong to this layout")
+            continue
+        if node is None:
+            problems.append(f"[{fig.key}] missing label '{label.name}' on layer '{label.layer}'")
+            continue
+        bounds = node.bounds or {}
+        labels_out[label.name] = {'id': node.id, 'bounds': node.bounds, 'target': {'x': target['x'], 'y': target['y']}, 'visible': node.visible}
+        if not node.visible:
+            problems.append(f"[{fig.key}] label '{label.name}' is hidden")
+        dx, dy = float(bounds.get('x', 0.0)) - target['x'], float(bounds.get('y', 0.0)) - target['y']
+        if (abs(dx) > BOUNDS_TOLERANCE_PT) or (abs(dy) > BOUNDS_TOLERANCE_PT):
+            problems.append(f"[{fig.key}] label '{label.name}' bounds moved {{'x': {round(dx, 3)}, 'y': {round(dy, 3)}}}")
+        if q.artboards:
+            board = q.artboards[0]
+            overhang = float(bounds.get('y', 0.0)) + float(bounds.get('height', 0.0)) - (float(board.get('y', 0.0)) + float(board['height']))
+            if overhang > BOUNDS_TOLERANCE_PT:
+                problems.append(f"[{fig.key}] label '{label.name}' runs {round(overhang, 3)} pt past the bottom of the artboard")
+    ## END for label in fig.labels...
+    return {'ok': not problems, 'problems': problems, 'labels': labels_out}
+
+
+def apply_labels(client: VectorCraftClient, master: Path, dest: Path, fig: FigureSpec) -> Dict[str, Any]:
+    """Show and position the labels of the current layout, hide the others, and write ``dest``.
+
+    A missing label is made by copying another label of the same layer, so it keeps that layer's text style. When the layer has
+    none left to copy it is skipped here, and ``verify_labels`` then stops the update before the master is replaced.
+    """
+    targets = label_targets(query_document(client, master, [SLOT_PREFIX]), fig.labels)
+    found, layer_ids = inspect_labels(client, master, fig.labels)
+    created: List[str] = []
+    for label in fig.labels:
+        if (label.name in found) or (not targets[label.name]['active']):
+            continue
+        source = next((found[other.name] for other in fig.labels if (other.layer == label.layer) and (other.name in found)), None)
+        if source is None:
+            continue
+        copied = _cmd_results(client.run(input=master, commands=[('layer.move', {'ids': [source.id], 'target': layer_ids[label.layer], 'place': 'inside', 'copy': True}),
+                                                                 ('file.saveCopy', {'path': str(dest)})]))[0] or {}
+        new_ids = list(copied.get('ids') or [])
+        if len(new_ids) != 1:
+            raise RuntimeError(f"[{fig.key}] could not create label '{label.name}': ids {new_ids}")
+        client.run(input=dest, commands=[('object.setProps', {'ids': new_ids, 'name': label.name, 'visible': True}), ('text.setText', {'id': new_ids[0], 'text': label.text}),
+                                         ('file.saveCopy', {'path': str(dest)})])
+        master = dest
+        found, layer_ids = inspect_labels(client, master, fig.labels)
+        created.append(label.name)
+    ## END for label in fig.labels...
+
+    cmds: List[Any] = []
+    placed: Dict[str, Dict[str, float]] = {}
+    bottom = 0.0
+    for label in fig.labels:
+        node, target = found.get(label.name), targets[label.name]
+        if node is None:
+            continue
+        cmds.append(('object.setProps', {'ids': [node.id], 'visible': bool(target['active'])}))
+        if not target['active']:
+            continue
+        cmds.append(('text.setText', {'id': node.id, 'text': label.text}))
+        bounds = node.bounds or {}
+        dx, dy = target['x'] - float(bounds.get('x', 0.0)), target['y'] - float(bounds.get('y', 0.0))
+        if (abs(dx) > BOUNDS_TOLERANCE_PT) or (abs(dy) > BOUNDS_TOLERANCE_PT):
+            cmds.append(('object.move', {'ids': [node.id], 'dx': dx, 'dy': dy}))
+        placed[label.name] = {'x': target['x'], 'y': target['y']}
+        bottom = max(bottom, target['y'] + float(bounds.get('height', 0.0)))
+    ## END for label in fig.labels...
+    cmds.append(('file.saveCopy', {'path': str(dest)}))
+    client.run(input=master, commands=cmds)
+    return {'created': created, 'placed': placed, 'bottom': bottom}
 
 
 def check_published(fig: FigureSpec) -> List[str]:
@@ -1516,7 +1676,7 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
             os.replace(layout_tmp, stage2)
             layout_tmp = None
         elif fig.key == FIG5_KEY and layout_tmp is not None:
-            summary['layout'] = apply_fig5_layout(client, stage2, layout_tmp)
+            summary['layout'] = apply_fig5_layout(client, stage2, layout_tmp, fig)
             os.replace(layout_tmp, stage2)
             layout_tmp = None
         verification = verify_master(client, stage2, fig, expected_pdfs=pdfs, sandbox=manifest.inputs_root)
@@ -2146,8 +2306,8 @@ def fig2_layout_needs_update(query: DocQuery) -> bool:
     return False
 
 
-def apply_fig5_layout(client: VectorCraftClient, master: Path, dest: Path) -> Dict[str, Any]:
-    """Place the Figure 5 mosaic and legends at 100% native size and grow the artboard to fit."""
+def apply_fig5_layout(client: VectorCraftClient, master: Path, dest: Path, fig: Optional[FigureSpec] = None) -> Dict[str, Any]:
+    """Place the Figure 5 mosaic and legends at 100% native size, put ``fig``'s labels back around them, and grow the artboard to fit."""
     q = query_document(client, master, [SLOT_PREFIX])
     slot_nodes = {}
     page_sizes = {}
@@ -2187,7 +2347,14 @@ def apply_fig5_layout(client: VectorCraftClient, master: Path, dest: Path) -> Di
         ('file.saveCopy', {'path': str(dest)}),
     ]
     client.run(input=master, commands=cmds)
-    return {'artboard': [art_w, art_h], 'mosaic': [mosaic.page_w, mosaic.page_h], 'legend': [legend.page_w, legend.page_h], 'endcap': [endcap.page_w, endcap.page_h]}
+    label_summary: Dict[str, Any] = {}
+    if (fig is not None) and fig.labels:
+        label_summary = apply_labels(client, dest, dest, fig)  ## after the slots: labels are positioned against the mosaic
+        label_h = float(label_summary['bottom']) + FIG5_LAYOUT_MARGIN_PT
+        if label_h > art_h:
+            art_h = label_h
+            client.run(input=dest, commands=[('artboard.setProps', {'index': 0, 'width': art_w, 'height': art_h}), ('file.saveCopy', {'path': str(dest)})])
+    return {'labels': label_summary, 'artboard': [art_w, art_h], 'mosaic': [mosaic.page_w, mosaic.page_h], 'legend': [legend.page_w, legend.page_h], 'endcap': [endcap.page_w, endcap.page_h]}
 
 
 def fig5_layout_needs_update(query: DocQuery) -> bool:
@@ -2245,7 +2412,8 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     overlays_need_update = (fig.key == FIG4_KEY) and fig4_overlay_needs_update(q, layout_fig.overlays)
     letters_need_update = (fig.key == FIG4_KEY) and fig4_letters_need_update(client, master)
     stale_export_links = [row for row in q.links if row.get('linked') and row.get('path') and (not path_inside(row.get('path'), manifest.inputs_root))]
-    if keep_newer_links and (not overlays_need_update) and (not letters_need_update) and (not stale_export_links):
+    labels_need_update = bool(layout_fig.labels) and (not verify_labels(client, master, layout_fig)['ok'])
+    if keep_newer_links and (not overlays_need_update) and (not letters_need_update) and (not stale_export_links) and (not labels_need_update):
         return {'figure': fig.key, 'tree': manifest.tree, 'master': master.as_posix(), 'inputs': folder.as_posix(), 'result': 'kept',
                 'input_warnings': choice.warnings + [f"slots already link inputs from {max(linked_dates)}, newer than the newest usable folder {folder.name}: master left as is"],
                 'skipped_newer_inputs': [f'{n}: {w}' for n, w in choice.skipped]}
@@ -2319,6 +2487,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
         layout_current = not fig2_layout_needs_update(query_document(client, master, fig2_layout_needles()))
     elif fig.key == FIG5_KEY:
         layout_current = not fig5_layout_needs_update(query_document(client, master, [SLOT_PREFIX]))
+    layout_current = layout_current and (not labels_need_update)
     if current and leftover_current and layout_current and all(a == 'existing' for _p, a in pdf_actions.values()):
         summary['result'] = 'up-to-date'
         return summary
@@ -2332,7 +2501,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
         options = {name: placement_options_for(before_bounds[name], q.link_of(nid)) for name, nid in slot_ids.items()}
         summary['placement'] = options
         if keep_newer_links:
-            shutil.copy2(master, tmp)  ## keep the newer linked panels; only the Figure 4 overlays/letters still need placing
+            shutil.copy2(master, tmp)  ## keep the newer linked panels; only the overlays/letters/labels still need placing
             leftover_paths = [{'ids': [nid], 'path': str(path)} for nid, path in leftover_relink.items()]
             if leftover_paths:
                 client.run(input=tmp, commands=[('links.relink', {'paths': leftover_paths, 'scope': 'each'}), ('file.saveCopy', {'path': str(tmp)})])
@@ -2353,7 +2522,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
             replace_with_retry(layout_tmp, tmp)
             layout_tmp = None
         elif fig.key == FIG5_KEY:
-            summary['layout'] = apply_fig5_layout(client, tmp, layout_tmp)
+            summary['layout'] = apply_fig5_layout(client, tmp, layout_tmp, layout_fig)
             replace_with_retry(layout_tmp, tmp)
             layout_tmp = None
         inactive = ()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import os
 import time
 from datetime import date
@@ -494,3 +495,150 @@ def test_gui_guard_refuses_unless_forced(monkeypatch: pytest.MonkeyPatch) -> Non
         lf.ensure_gui_closed(force=True)
     monkeypatch.setattr(lf, 'gui_running', lambda: False)
     lf.ensure_gui_closed(force=False)
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Labels: panel letters and axis labels kept around a slot
+# ----------------------------------------------------------------------------------------------------------------------
+
+class LabelDoc:
+    """A tiny editable document behind the vectorcraft-cli commands the label code sends. ``file.saveCopy`` stores its state under the file name."""
+
+    def __init__(self, objects: List[Dict[str, Any]], height: float = 100.0) -> None:
+        self.files: Dict[str, Any] = {'master.pdf': (objects, height)}
+
+    def run(self, *, input: Any = None, commands=(), exports=(), scale: float = 1.0, ppi=None) -> List[Dict[str, Any]]:
+        objs, height = copy.deepcopy(self.files[Path(input).name])
+        selected: List[Any] = []
+        steps = []
+        for cmd, params in commands:
+            by_id = {o['id']: o for o in objs}
+            res: Any = {}
+            if cmd == 'document.find':
+                res = {'matches': [{'id': o['id'], 'name': o['name'], 'kind': o['kind'], 'path': o['path']} for o in objs if params['name'] in o['name']]}
+            elif cmd == 'links.list':
+                res = {'links': [{'id': o['id'], 'name': o['name'], 'linked': True, **o['link']} for o in objs if o.get('link')]}
+            elif cmd == 'links.check':
+                res = {'links': [{'name': o['name'], 'path': o['link']['path'], 'status': 'ok', 'ids': [o['id']]} for o in objs if o.get('link')]}
+            elif cmd == 'document.inspect':
+                res = {'artboards': [{'x': 0.0, 'y': 0.0, 'width': 468.0, 'height': height}],
+                       'nodes': [{**by_id[i], 'children': [o for o in objs if o['path'][-1:] == [i]]} for i in params.get('ids') or []]}
+            elif cmd == 'object.setProps':
+                for i in params['ids']:
+                    by_id[i].update({k: v for k, v in params.items() if k != 'ids'})
+            elif cmd == 'text.setText':
+                by_id[params['id']]['text'] = params['text']
+            elif cmd == 'object.move':
+                for i in params['ids']:
+                    by_id[i]['bounds']['x'] += params['dx']
+                    by_id[i]['bounds']['y'] += params['dy']
+            elif cmd == 'layer.move':
+                assert params['copy']
+                new = {**copy.deepcopy(by_id[params['ids'][0]]), 'id': max(by_id) + 1, 'path': [params['target']]}
+                objs.append(new)
+                res = {'ids': [new['id']]}
+            elif cmd == 'select.set':
+                selected = params['ids']
+            elif cmd == 'object.setBounds':
+                for i in selected:
+                    by_id[i]['bounds'] = {k: params[k] for k in ('x', 'y', 'width', 'height')}
+            elif cmd == 'artboard.setProps':
+                height = params['height']
+            elif cmd == 'file.saveCopy':
+                self.files[Path(params['path']).name] = copy.deepcopy((objs, height))
+            elif cmd != 'links.placementOptions':
+                raise AssertionError(f'unexpected command {cmd}')
+            steps.append({'step': 'cmd', 'result': res})
+        ## END for cmd, params in commands...
+        return steps
+
+
+SUM_STEM = 'Figure5_sum_across_animals_soft_Pr_LongShort'
+PLACED = (('a', 2, 5.0, 28.0, 13.4), ('b', 2, 70.0, 28.0, 13.4), ('xlabel', 3, 30.0, 71.0, 9.0))
+
+
+def _label_fig(tmp_path: Path) -> FigureSpec:
+    def label(name: str, text: str, layer: str, dx: float, dy: float, anchor: str = 'top') -> lf.LabelSpec:
+        return lf.LabelSpec(name=name, text=text, layer=layer, slot='A', dx=dx, dy=dy, anchor=anchor, when_files=(SUM_STEM,))
+    return FigureSpec(key='figX', master=tmp_path / 'master.pdf', inputs=tmp_path / 'Inputs', slots=(SlotSpec('A', SUM_STEM),),
+                      labels=(label('a', 'a', 'Letters', -5.0, 8.0), label('b', 'b', 'Letters', 60.0, 8.0), label('xlabel', 'Track Position', 'Axis', 20.0, 1.0, 'bottom')))
+
+
+def _label_objects(stem: str = SUM_STEM, labels: Any = PLACED) -> List[Dict[str, Any]]:
+    layers = [{'id': nid, 'name': name, 'kind': 'Layer', 'visible': True, 'path': [], 'bounds': {'x': 0.0, 'y': 0.0, 'width': 1.0, 'height': 1.0}}
+              for nid, name in ((1, 'Layer 2'), (2, 'Letters'), (3, 'Axis'))]
+    slot = {'id': 5, 'name': 'slot:A', 'kind': 'Placed Document', 'visible': True, 'path': [1], 'bounds': {'x': 10.0, 'y': 20.0, 'width': 100.0, 'height': 50.0},
+            'link': {'path': f'E:\\Figures\\Inputs\\2026-12-25\\{stem}.pdf', 'status': 'ok', 'pageWidth': 100.0}}
+    texts = [{'id': 20 + i, 'name': n, 'kind': 'Type', 'visible': True, 'path': [p], 'bounds': {'x': x, 'y': y, 'width': 6.0, 'height': h}} for i, (n, p, x, y, h) in enumerate(labels)]
+    return layers + [slot] + texts
+
+
+def test_labels_in_place_verify_clean(tmp_path: Path) -> None:
+    result = lf.verify_labels(LabelDoc(_label_objects()), Path('master.pdf'), _label_fig(tmp_path))
+    assert result['ok'] and set(result['labels']) == {'a', 'b', 'xlabel'}
+
+
+def test_labels_missing_or_cropped_are_problems(tmp_path: Path) -> None:
+    doc = LabelDoc(_label_objects(labels=PLACED[1:]), height=75.0)
+    problems = lf.verify_labels(doc, Path('master.pdf'), _label_fig(tmp_path))['problems']
+    assert any("missing label 'a'" in p for p in problems)
+    assert any("'xlabel' runs 5.0 pt past the bottom" in p for p in problems)
+
+
+def test_apply_labels_recreates_and_repositions(tmp_path: Path) -> None:
+    fig = _label_fig(tmp_path)
+    doc = LabelDoc(_label_objects(labels=(('a', 2, 50.0, 90.0, 13.4), PLACED[2])))  # "a" was dragged away, "b" deleted
+    summary = lf.apply_labels(doc, Path('master.pdf'), Path('out.pdf'), fig)
+    assert summary['created'] == ['b'] and summary['bottom'] == pytest.approx(80.0)
+    assert lf.verify_labels(doc, Path('out.pdf'), fig)['ok']
+    assert next(o for o in doc.files['out.pdf'][0] if o['name'] == 'b')['text'] == 'b'
+    assert not lf.verify_labels(doc, Path('master.pdf'), fig)['ok']  # the input itself is not rewritten
+
+
+def test_labels_are_hidden_for_another_mosaic_and_come_back(tmp_path: Path) -> None:
+    fig = _label_fig(tmp_path)
+    doc = LabelDoc(_label_objects('Figure5_by_animal_soft_Pr_LongShort'))
+    assert len(lf.verify_labels(doc, Path('master.pdf'), fig)['problems']) == 3
+    lf.apply_labels(doc, Path('master.pdf'), Path('out.pdf'), fig)
+    assert lf.verify_labels(doc, Path('out.pdf'), fig)['ok']
+    next(o for o in doc.files['out.pdf'][0] if o['id'] == 5)['link']['path'] = f'E:\\x\\{SUM_STEM}.pdf'
+    lf.apply_labels(doc, Path('out.pdf'), Path('back.pdf'), fig)
+    assert lf.verify_labels(doc, Path('back.pdf'), fig)['ok'] and all(o['visible'] for o in doc.files['back.pdf'][0])
+
+
+def test_losing_every_label_of_a_layer_fails_verify_master(tmp_path: Path) -> None:
+    fig = _label_fig(tmp_path)
+    doc = LabelDoc(_label_objects(labels=PLACED[2:]))  # no letter left to copy the style from
+    lf.apply_labels(doc, Path('master.pdf'), Path('out.pdf'), fig)
+    problems = verify_master(doc, Path('out.pdf'), fig)['problems']
+    assert [p for p in problems if 'missing label' in p] == ["[figX] missing label 'a' on layer 'Letters'", "[figX] missing label 'b' on layer 'Letters'"]
+
+
+def test_manifest_labels_parse_and_reject_bad_ones(tmp_path: Path) -> None:
+    label = {'name': 'a', 'text': 'a', 'layer': 'L', 'slot': 'A', 'dx': 1, 'dy': 2, 'when_files': ['x']}
+    fig = parse_manifest({'figure': [_one_fig(label=[label])]}, path=tmp_path / 'm.toml').select()[0]
+    assert fig.labels == (lf.LabelSpec(name='a', text='a', layer='L', slot='A', dx=1.0, dy=2.0, when_files=('x',)),)
+    for bad, why in (({'slot': 'nope'}, 'unknown slots'), ({'anchor': 'left'}, 'anchor')):
+        with pytest.raises(AssertionError, match=why):
+            parse_manifest({'figure': [_one_fig(label=[{**label, **bad}])]}, path=tmp_path / 'm.toml')
+
+
+def test_fig5_layout_keeps_shipped_labels_and_makes_room_for_them(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fig = lf.layout_figure(lf.load_manifest().select(['fig5'])[0], figures_config_dict={'Figure 5': {'export_type': 'across_all_animals'}})
+    assert [l.name for l in fig.labels] == ['a', 'b', 'c', 'd', 'xlabel_pre', 'xlabel_post']
+    sizes = {'F5_by_animal': (450.054, 316.8), 'F5_legend': (93.459, 16.823), 'F5_endcap_legend': (159.016, 16.921)}
+    objects = [{'id': i, 'name': n, 'kind': 'Layer', 'visible': True, 'path': [], 'bounds': {'x': 0.0, 'y': 0.0, 'width': 1.0, 'height': 1.0}} for i, n in ((2, 'SubfigureLetters'), (3, 'AxisLabels'))]
+    for i, slot in enumerate(fig.slots):
+        pdf = tmp_path / f'{slot.file}.pdf'
+        pdf.write_bytes(PDF)
+        objects.append({'id': 10 + i, 'name': slot.object_name, 'kind': 'Placed Document', 'visible': True, 'path': [], 'bounds': {'x': 0.0, 'y': 0.0, 'width': 9.0, 'height': 9.0},
+                        'link': {'path': str(pdf), 'status': 'ok'}})
+    ## END for i, slot in enumerate(fig.slots)...
+    for i, l in enumerate(fig.labels):
+        objects.append({'id': 20 + i, 'name': l.name, 'kind': 'Type', 'visible': True, 'path': [2 if l.layer == 'SubfigureLetters' else 3], 'bounds': {'x': 0.0, 'y': 0.0, 'width': 6.0, 'height': 9.024}})
+    page_of = {s.file: sizes[s.name] for s in fig.slots}
+    monkeypatch.setattr(lf, 'panel_box', lambda client, pdf: PanelBox(*page_of[pdf.stem], 0.0, 0.0, *page_of[pdf.stem]))
+    doc = LabelDoc(objects)
+    summary = lf.apply_fig5_layout(doc, Path('master.pdf'), Path('out.pdf'), fig)
+    assert lf.verify_labels(doc, Path('out.pdf'), fig)['ok']
+    assert summary['artboard'][1] == pytest.approx(355.34, abs=0.05) == doc.files['out.pdf'][1]
