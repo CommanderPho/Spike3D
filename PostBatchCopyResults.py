@@ -10,7 +10,7 @@ Run groups match the notebook cell tags (``run-main`` also includes the untagged
   --run-copy-sess-files      copy session-folder files matching --session-file-glob into collected_outputs/{batch_day}_{host}/
   --run-copy-sess-inst-fr    merge session inst-FR exports into across-session pickles; build combined CSV/PKL tables under collected_outputs/{batch_day}_{host}/
   --run-copy-scratch-to-turbo  copy new session outputs from GL scratch session folders to Turbo
-  --run-clean-old-files      delete/archive old backup files in session data folders
+  --run-clean-old-files      delete/archive old backup files in session data folders; opt-in Output-folder cleanup via --clean-output-folder
   --all                      run all groups (main, inst-FR, scratch->turbo, cleanup)
 
 Usage (on remote, e.g. Great Lakes)::
@@ -36,6 +36,7 @@ Usage (on remote, e.g. Great Lakes)::
     python PostBatchCopyResults.py --run-main --data-root /nfs/turbo/umms-kdiba/Data --batch-day-date 2026-10-30 --result-date 2026-10-30    
     
     python PostBatchCopyResults.py --run-clean-old-files --data-root /nfs/turbo/umms-kdiba/Data
+    python PostBatchCopyResults.py --run-clean-old-files --data-root /nfs/turbo/umms-kdiba/Data --scripts-output-path /nfs/turbo/umms-kdiba/Data/Output/gen_scripts --collected-outputs-path /nfs/turbo/umms-kdiba/Data/Output/collected_outputs --clean-cutoff-date 2026-12-23 --clean-output-folder collected_outputs --clean-output-conditional-glob collected_outputs:h5:**/*.h5 --clean-output-conditional-glob collected_outputs:pkl:**/*.pkl
 
     --execute 
 
@@ -81,6 +82,26 @@ IPython to Avoid High Import Costs:
     ])
     # ... same args + '--execute' to apply
 
+    ## Output-folder cleanup (opt-in). Session-folder cleanup still runs first. cleanup-only runs may target explicit Turbo Output paths:
+    pbcr.main([
+        '--run-clean-old-files',
+        '--data-root', '/nfs/turbo/umms-kdiba/Data',
+        '--scripts-output-path', '/nfs/turbo/umms-kdiba/Data/Output/gen_scripts',
+        '--collected-outputs-path', '/nfs/turbo/umms-kdiba/Data/Output/collected_outputs',
+        '--clean-cutoff-date', '2026-12-23',
+        '--clean-output-folder', 'collected_outputs',
+        '--clean-output-folder', 'gen_scripts',
+        '--clean-output-folder', 'collected_figures',
+        '--clean-output-conditional-glob', 'collected_outputs:h5:**/*.h5',
+        '--clean-output-conditional-glob', 'collected_outputs:csv:**/*.csv',
+        '--clean-output-conditional-glob', 'collected_outputs:pkl:**/*.pkl',
+        '--clean-output-conditional-glob', 'gen_scripts:py:**/*.py',
+        '--clean-output-conditional-glob', 'gen_scripts:sh:**/*.sh',
+        '--clean-output-conditional-glob', 'collected_figures:png:**/*.png',
+        '--clean-output-conditional-glob', 'collected_figures:pdf:**/*.pdf',
+        # '--archive-cleaned-output-files',  # move matches into each folder's OLD/ instead of deleting
+    ])
+
     pbcr.main(['--run-copy-sess-inst-fr', '--data-root', '/scratch/kdiba_root/kdiba99/halechr/Data', '--result-date', '2026-11-10'])
 
     
@@ -105,7 +126,7 @@ import sys
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 os.environ.setdefault('MPLBACKEND', 'Agg')
 if hasattr(os, 'getuid'):
@@ -140,7 +161,8 @@ Usage:
     python PostBatchCopyResults.py --run-main --data-root /scratch/kdiba_root/kdiba99/halechr/Data --batch-day-date 2026-11-10 --result-date 2026-11-10
     python PostBatchCopyResults.py --run-copy-sess-inst-fr --data-root /scratch/kdiba_root/kdiba99/halechr/Data --batch-day-date 2026-11-26 --host-tag GL --result-date 2026-11-26 --tbin 0.025 --execute
     python PostBatchCopyResults.py --run-clean-old-files --data-root /scratch/kdiba_root/kdiba99/halechr/Data --clean-cutoff-date 2026-11-01
-    # optional explicit overrides (still must not be Turbo while FORCE_SCRATCH_WRITES=True):
+    # cleanup-only runs may pass explicit Turbo Output paths; copy/export runs still must not write Turbo while FORCE_SCRATCH_WRITES=True:
+    # optional explicit overrides for copy/export (must not be Turbo while FORCE_SCRATCH_WRITES=True):
     # python PostBatchCopyResults.py --run-main --data-root /scratch/kdiba_root/kdiba99/halechr/Data --collected-outputs-path /scratch/kdiba_root/kdiba99/halechr/Data/Output/collected_outputs --batch-day-date 2026-11-10 --result-date 2026-11-10
 
 
@@ -176,6 +198,8 @@ DEFAULT_CLEAN_CONDITIONAL_DELETE_PATTERNS: Dict[str, str] = {
     'non_pbe.npy': '*.non_pbe.npy',
     'interpolated_spike_positions.npy': '*.interpolated_spike_positions.npy',
 }
+
+CLEAN_OUTPUT_FOLDER_NAMES: Tuple[str, ...] = ('collected_outputs', 'gen_scripts', 'collected_figures')
 
 DEFAULT_SCRATCH_TO_TURBO_FILE_GLOBS: List[str] = [
     'loadedSessPickle*.pkl',
@@ -286,8 +310,13 @@ class PostBatchCopyContext:
 
 
     @classmethod
-    def init_from_paths(cls, batch_day_date: str, host_tag: str, result_date_to_use: str, cutoff_date: datetime, data_root: Optional[Path] = None, scripts_output_path: Optional[Path] = None, collected_outputs_path: Optional[Path] = None, is_dryrun: bool = True, debug_print: bool = False) -> "PostBatchCopyContext":
-        """Resolve machine-specific paths and session lists (notebook cell 2). Prefer Scratch Output trees when ``FORCE_SCRATCH_WRITES``."""
+    def init_from_paths(cls, batch_day_date: str, host_tag: str, result_date_to_use: str, cutoff_date: datetime,
+                        data_root: Optional[Path] = None, scripts_output_path: Optional[Path] = None, collected_outputs_path: Optional[Path] = None,
+                        is_dryrun: bool = True, debug_print: bool = False, cleanup_only: bool = False) -> "PostBatchCopyContext":
+        """Resolve machine-specific paths and session lists (notebook cell 2). Prefer Scratch Output trees when ``FORCE_SCRATCH_WRITES``.
+
+        cleanup_only: skip Turbo write-path asserts and Output mkdir so ``--run-clean-old-files`` can target explicit Turbo Output folders.
+        """
         batch_date_to_use: str = f'{batch_day_date}_{host_tag}'
         turbo_data_root, scratch_data_root, use_scratch_writes = GreatlakesTurboToScratchHelpers.detect_scratch_write_mode(force_scratch_writes=FORCE_SCRATCH_WRITES)
         print(f'FORCE_SCRATCH_WRITES: {FORCE_SCRATCH_WRITES}')
@@ -317,9 +346,12 @@ class PostBatchCopyContext:
         print(f'global_data_root_parent_path: {global_data_root_parent_path}')
 
         # Scripts / collected_outputs: Scratch Output/{gen_scripts,collected_outputs} when FORCE_SCRATCH_WRITES (unless CLI overrides):
+        # cleanup_only may target explicit Turbo Output folders; copy/export runs still keep the Turbo write-guard.
         if (scripts_output_path is None) and (collected_outputs_path is None) and use_scratch_writes:
-            scripts_output_path, collected_outputs_path, _scratch_write_root = GreatlakesTurboToScratchHelpers.build_scratch_output_paths(global_data_root=global_data_root_parent_path)
-            GreatlakesTurboToScratchHelpers.assert_output_paths_not_on_turbo(scripts_output_path, collected_outputs_path)
+            scratch_output_root: Path = GreatlakesTurboToScratchHelpers.SCRATCH_DATA_ROOT if cleanup_only else global_data_root_parent_path
+            scripts_output_path, collected_outputs_path, _scratch_write_root = GreatlakesTurboToScratchHelpers.build_scratch_output_paths(global_data_root=scratch_output_root)
+            if not cleanup_only:
+                GreatlakesTurboToScratchHelpers.assert_output_paths_not_on_turbo(scripts_output_path, collected_outputs_path)
         else:
             if scripts_output_path is not None:
                 scripts_output_path = Path(scripts_output_path)
@@ -339,18 +371,22 @@ class PostBatchCopyContext:
                 known_collected_output_paths.append(scripts_output_path.joinpath('../collected_outputs'))
                 collected_outputs_path = find_first_extant_path(known_collected_output_paths)
                 Assert.path_exists(collected_outputs_path)
-            if FORCE_SCRATCH_WRITES:
+            if FORCE_SCRATCH_WRITES and (not cleanup_only):
                 GreatlakesTurboToScratchHelpers.assert_output_paths_not_on_turbo(scripts_output_path, collected_outputs_path)
         ## END if (scripts_output_path is None) and (collected_outputs_path is None) and use_scratch_writes...
 
         print(f'scripts_output_path: {scripts_output_path}')
-        collected_outputs_path.mkdir(exist_ok=True)
+        if not cleanup_only:
+            collected_outputs_path.mkdir(exist_ok=True)
         print(f'collected_outputs_path: {collected_outputs_path}')
 
         collected_figures_path = collected_outputs_path.parent.joinpath('collected_figures')
-        collected_figures_path.mkdir(exist_ok=True)
+        if not cleanup_only:
+            collected_figures_path.mkdir(exist_ok=True)
+            Assert.path_exists(collected_figures_path)
+        elif not collected_figures_path.exists():
+            print(f'collected_figures_path missing (cleanup_only; not creating): {collected_figures_path}')
         print(f'collected_figures_path: {collected_figures_path}')
-        Assert.path_exists(collected_figures_path)
 
         all_known_session_concrete_folders = ConcreteSessionFolder.build_concrete_session_folders(global_data_root_parent_path, all_known_session_contexts)
         good_session_concrete_folders = ConcreteSessionFolder.build_concrete_session_folders(global_data_root_parent_path, included_session_contexts)
@@ -1035,13 +1071,20 @@ class PostBatchCopyContext:
         return planned_copydict, moved_files_dict
 
 
-    def run_clean_old_files(self, archive_collected_outputs: bool = False, clean_cutoff_date: Optional[datetime] = None, custom_file_globs_dict: Optional[Dict[str, str]] = None, session_rel_search_dir: Optional[str] = None) -> Tuple[list, Optional[Path]]:
-        """Delete old backup files in session folders (notebook cell 70); optionally archive collected_outputs (cell 72).
+    def run_clean_old_files(self, archive_collected_outputs: bool = False, clean_cutoff_date: Optional[datetime] = None,
+                            custom_file_globs_dict: Optional[Dict[str, str]] = None, session_rel_search_dir: Optional[str] = None,
+                            clean_output_folders: Optional[List[str]] = None, output_custom_file_globs_dict: Optional[Dict[str, Dict[str, str]]] = None, output_rel_search_dir: Optional[Union[str, Dict[str, str]]] = None, archive_cleaned_output_files: bool = False) -> Tuple[list, Optional[Path]]:
+        """Delete old backup files in session folders (notebook cell 70); optionally clean shared Output folders.
 
         custom_file_globs_dict: when provided, **replaces** ``DEFAULT_CLEAN_CONDITIONAL_DELETE_PATTERNS`` for conditional
             (mtime) deletion. Always-delete patterns (``.pkltmp`` / ``.pkl.bak``) are unchanged.
         session_rel_search_dir: when set (e.g. ``'output/'``), only that relative folder under each session is scanned
             (same resolution as export-copy helper). When None, legacy dual scan of session root + ``output/``.
+        clean_output_folders: opt-in Output folders to clean (``collected_outputs``, ``gen_scripts``, ``collected_figures``).
+        output_custom_file_globs_dict: required per selected Output folder; maps folder name -> ``{desc: glob}``.
+        output_rel_search_dir: relative search dir under each selected Output folder, or a per-folder dict.
+        archive_cleaned_output_files: move Output-folder matches into that folder's ``OLD/`` instead of deleting.
+        archive_collected_outputs: alias that selects ``collected_outputs`` and enables Output-folder archive mode.
         """
         always_delete_patterns = dict(DEFAULT_CLEAN_ALWAYS_DELETE_PATTERNS)
         # always_delete_patterns = {} # disable non-conditional deletes while the pipeline is running in batch
@@ -1097,11 +1140,48 @@ class PostBatchCopyContext:
         print(f'deleted_file_list: {n_deleted} file(s) {"would be removed" if self.is_dryrun else "removed"}')
 
         archive_folder: Optional[Path] = None
-        if archive_collected_outputs:
-            excluded_or_outdated_files_list: List[Path] = []
-            print('archive_collected_outputs: no excluded_or_outdated_files_list was provided; creating OLD/ folder only')
-            archive_folder = OldFileArchiver.archive_old_files(collected_outputs_directory=self.collected_outputs_path, excluded_or_outdated_files_list=excluded_or_outdated_files_list, is_dry_run=self.is_dryrun)
-            print(f'archive_folder: {archive_folder}')
+        selected_output_folders: List[str] = list(clean_output_folders) if clean_output_folders else []
+        if archive_collected_outputs and ('collected_outputs' not in selected_output_folders):
+            selected_output_folders.append('collected_outputs')
+        archive_output_files: bool = bool(archive_cleaned_output_files or archive_collected_outputs)
+
+        if selected_output_folders:
+            unknown_folders: List[str] = [v for v in selected_output_folders if v not in CLEAN_OUTPUT_FOLDER_NAMES]
+            if unknown_folders:
+                raise ValueError(f'unknown clean_output_folders: {unknown_folders}; expected one of {list(CLEAN_OUTPUT_FOLDER_NAMES)}')
+            if not output_custom_file_globs_dict:
+                raise ValueError('output_custom_file_globs_dict is required when cleaning Output folders; pass explicit per-folder globs')
+
+            output_folder_paths: Dict[str, Path] = {
+                'collected_outputs': self.collected_outputs_path,
+                'gen_scripts': self.scripts_output_path,
+                'collected_figures': self.collected_figures_path,
+            }
+            selected_output_folder_paths: Dict[str, Path] = {folder_name: output_folder_paths[folder_name] for folder_name in selected_output_folders}
+            selected_output_globs_dict: Dict[str, Dict[str, str]] = {}
+            for folder_name in selected_output_folders:
+                folder_globs = output_custom_file_globs_dict.get(folder_name)
+                if not folder_globs:
+                    raise ValueError(f'output_custom_file_globs_dict is missing globs for selected folder {folder_name!r}')
+                selected_output_globs_dict[folder_name] = dict(folder_globs)
+            ## END for folder_name in selected_output_folders...
+
+            print(f'clean_output_folders: {selected_output_folders}')
+            print(f'archive_cleaned_output_files: {archive_output_files}')
+            output_cleaned_file_list = OldFileArchiver.remove_or_archive_old_files_from_output_folders(
+                output_folder_paths=selected_output_folder_paths,
+                output_custom_file_globs_dict=selected_output_globs_dict,
+                conditional_delete_files_cutoff_date=conditional_delete_files_cutoff_date,
+                output_rel_search_dir=output_rel_search_dir,
+                is_dryrun=self.is_dryrun,
+                archive=archive_output_files,
+                debug_print=self.debug_print,
+            )
+            deleted_file_list = list(deleted_file_list) + list(output_cleaned_file_list)
+            if archive_output_files:
+                archive_folder = selected_output_folder_paths[selected_output_folders[0]].joinpath('OLD')
+                print(f'archive_folder: {archive_folder}')
+        ## END if selected_output_folders...
         return deleted_file_list, archive_folder
 
 
@@ -1141,13 +1221,26 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
             raise argparse.ArgumentTypeError(f'expected non-empty desc:pattern, got {value!r}')
         return desc, pattern
 
+
+    def _subfn_parse_clean_output_conditional_glob(value: str) -> Tuple[str, str, str]:
+        """Parse ``folder:desc:pattern`` CLI tokens for ``--clean-output-conditional-glob``."""
+        parts = value.split(':', 2)
+        if len(parts) != 3:
+            raise argparse.ArgumentTypeError(f'expected folder:desc:pattern, got {value!r}')
+        folder_name, desc, pattern = [part.strip() for part in parts]
+        if folder_name not in CLEAN_OUTPUT_FOLDER_NAMES:
+            raise argparse.ArgumentTypeError(f'unknown Output folder {folder_name!r}; expected one of {list(CLEAN_OUTPUT_FOLDER_NAMES)}')
+        if (not desc) or (not pattern):
+            raise argparse.ArgumentTypeError(f'expected non-empty folder:desc:pattern, got {value!r}')
+        return folder_name, desc, pattern
+
     parser = argparse.ArgumentParser(description='Post-batch copy of session outputs into collected_outputs / AcrossSession folders (headless GL SSH).')
     run_group = parser.add_argument_group('run groups')
     run_group.add_argument('--run-main', action='store_true', help='Copy session H5, write copydict, build combined tables.')
     run_group.add_argument('--run-copy-sess-files', action='store_true', help='Copy session-folder files matching --session-file-glob into collected_outputs/{batch_day}_{host}/.')
     run_group.add_argument('--run-copy-sess-inst-fr', action='store_true', help='Merge session inst-FR exports; write combined tables under collected_outputs/{batch_day}_{host}/.')
     run_group.add_argument('--run-copy-scratch-to-turbo', action='store_true', help='Copy new session outputs from GL scratch session folders to Turbo.')
-    run_group.add_argument('--run-clean-old-files', action='store_true', help='Delete old backup files in session data folders.')
+    run_group.add_argument('--run-clean-old-files', action='store_true', help='Delete old backup files in session data folders; optionally clean shared Output folders.')
     run_group.add_argument('--all', action='store_true', help='Run all groups: main, inst-FR, scratch->turbo, cleanup.')
 
     mode = parser.add_mutually_exclusive_group()
@@ -1167,10 +1260,14 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument('--figures-export-date', type=str, default=None, help='batch_export_folder_date for figure copy (default: --batch-day-date).')
     parser.add_argument('--post-compute', action='store_true', help='With --run-main, run AcrossSessionsResults.post_compute_all_sessions_processing.')
     parser.add_argument('--plotting', action='store_true', help='With --run-main, save Agg firing-rate-index figure.')
-    parser.add_argument('--archive-collected-outputs', action='store_true', help='With --run-clean-old-files, archive superseded dated exports under collected_outputs into collected_outputs/OLD/.')
+    parser.add_argument('--archive-collected-outputs', action='store_true', help='With --run-clean-old-files, archive matching collected_outputs files into collected_outputs/OLD/ (requires --clean-output-conditional-glob for collected_outputs).')
     parser.add_argument('--clean-cutoff-date', type=_parse_iso_date, default=None, help=f'Conditional-delete cutoff for --run-clean-old-files (default: {DEFAULT_CLEAN_CUTOFF_DATE}).')
     parser.add_argument('--clean-session-rel-search-dir', type=str, default=None, help='With --run-clean-old-files, only scan this relative folder under each session (e.g. output/). Omit for legacy dual scan of session root + output/.')
     parser.add_argument('--clean-conditional-glob', action='append', default=None, dest='clean_conditional_globs', type=_subfn_parse_clean_conditional_glob, help='With --run-clean-old-files, replace default conditional patterns with desc:pattern (repeatable; e.g. h5:**/*.h5).')
+    parser.add_argument('--clean-output-folder', action='append', default=None, dest='clean_output_folders', choices=list(CLEAN_OUTPUT_FOLDER_NAMES), help='With --run-clean-old-files, opt in to cleaning this shared Output folder (repeatable).')
+    parser.add_argument('--clean-output-conditional-glob', action='append', default=None, dest='clean_output_conditional_globs', type=_subfn_parse_clean_output_conditional_glob, help='With --run-clean-old-files, Output-folder glob as folder:desc:pattern (repeatable; e.g. collected_outputs:h5:**/*.h5).')
+    parser.add_argument('--clean-output-rel-search-dir', type=str, default=None, help='With --run-clean-old-files, relative search dir under each selected Output folder. Omit / empty = folder root.')
+    parser.add_argument('--archive-cleaned-output-files', action='store_true', help='With --run-clean-old-files, archive selected Output-folder matches into each folder OLD/ instead of deleting.')
     parser.add_argument('--debug-print', action='store_true', help='Enable debug printing.')
     parser.add_argument('--session-file-glob', '--session-file-globs', action='append', default=None, dest='session_file_globs', help='With --run-copy-sess-files, glob under each session search dir (repeatable; default: loadedSessPickle*.pkl). Also accepts a Python list literal.')
     parser.add_argument('--session-file-rel-search-dir', type=str, default='', help="With --run-copy-sess-files, relative folder under each session to search (default: '' = session root; use 'output/' for session output/).")
@@ -1201,6 +1298,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     clean_cutoff_date: datetime = args.clean_cutoff_date if args.clean_cutoff_date is not None else _parse_iso_date(DEFAULT_CLEAN_CUTOFF_DATE)
 
     cli_tbin: Optional[float] = parse_decoding_time_bin_size_str(args.tbin)
+    cleanup_only: bool = bool(run_clean_flag and (not run_main_flag) and (not run_copy_sess_files_flag) and (not run_inst_fr_flag) and (not run_scratch_to_turbo_flag))
     ctx = PostBatchCopyContext.init_from_paths(
         batch_day_date=args.batch_day_date,
         host_tag=args.host_tag,
@@ -1211,6 +1309,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         collected_outputs_path=args.collected_outputs_path,
         is_dryrun=is_dryrun,
         debug_print=args.debug_print,
+        cleanup_only=cleanup_only,
     )
     ctx = ctx.configure_run_main(decoding_time_bin_size=cli_tbin)
 
@@ -1249,11 +1348,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         clean_custom_file_globs_dict: Optional[Dict[str, str]] = None
         if args.clean_conditional_globs:
             clean_custom_file_globs_dict = dict(args.clean_conditional_globs)
+        clean_output_folders: Optional[List[str]] = list(args.clean_output_folders) if args.clean_output_folders else None
+        output_custom_file_globs_dict: Optional[Dict[str, Dict[str, str]]] = None
+        if args.clean_output_conditional_globs:
+            output_custom_file_globs_dict = {}
+            for folder_name, desc, pattern in args.clean_output_conditional_globs:
+                output_custom_file_globs_dict.setdefault(folder_name, {})[desc] = pattern
+            ## END for folder_name, desc, pattern in args.clean_output_conditional_globs...
+            if clean_output_folders is None:
+                clean_output_folders = list(output_custom_file_globs_dict.keys())
         ctx.run_clean_old_files(
             archive_collected_outputs=args.archive_collected_outputs,
             clean_cutoff_date=clean_cutoff_date,
             custom_file_globs_dict=clean_custom_file_globs_dict,
             session_rel_search_dir=args.clean_session_rel_search_dir,
+            clean_output_folders=clean_output_folders,
+            output_custom_file_globs_dict=output_custom_file_globs_dict,
+            output_rel_search_dir=args.clean_output_rel_search_dir,
+            archive_cleaned_output_files=bool(args.archive_cleaned_output_files),
         )
 
     if not execute:

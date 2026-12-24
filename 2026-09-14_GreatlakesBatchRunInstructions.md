@@ -344,6 +344,32 @@ deleted_file_list, archive_folder = pbcr.run_clean_old_files(
 deleted_file_list
 
 
+## Output-folder cleanup is opt-in. Pass cleanup_only=True so explicit Turbo Output paths are allowed:
+ctx = pbcr.PostBatchCopyContext.init_from_paths(
+    batch_day_date='2026-12-23', host_tag='GL', result_date_to_use='2026-12-23',
+    cutoff_date=cutoff,
+    data_root=Path('/nfs/turbo/umms-kdiba/Data'),
+    scripts_output_path=Path('/nfs/turbo/umms-kdiba/Data/Output/gen_scripts'),
+    collected_outputs_path=Path('/nfs/turbo/umms-kdiba/Data/Output/collected_outputs'),
+    is_dryrun=True,
+    cleanup_only=True,
+)
+# Session-folder cleanup still runs first (defaults unless custom_file_globs_dict / session_rel_search_dir are passed).
+deleted_file_list, archive_folder = pbcr.run_clean_old_files(
+    ctx,
+    clean_cutoff_date=datetime(2026, 12, 23),
+    clean_output_folders=['collected_outputs', 'gen_scripts', 'collected_figures'],
+    output_custom_file_globs_dict={
+        'collected_outputs': {'h5': '**/*.h5', 'csv': '**/*.csv', 'pkl': '**/*.pkl'},
+        'gen_scripts': {'py': '**/*.py', 'sh': '**/*.sh', 'out': '**/*.out'},
+        'collected_figures': {'png': '**/*.png', 'pdf': '**/*.pdf', 'svg': '**/*.svg'},
+    },
+    output_rel_search_dir=None,  # folder root; use '**' via globs for recursion
+    archive_cleaned_output_files=False,  # True => move matches into each folder's OLD/
+)
+deleted_file_list
+
+
 by_session = defaultdict(list)
 for p in deleted_file_list:
     # session folder is typically .../animal/epoch/session_name
