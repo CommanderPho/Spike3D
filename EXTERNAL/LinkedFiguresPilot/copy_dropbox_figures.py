@@ -2,12 +2,14 @@
 
 Reads (never writes) the real ``Figures`` tree and mirrors, under ``figures/`` with the same relative paths:
   * every master: each ``*.pdf`` at the top of ``Figures`` (symlinks are followed and the real file is copied to the
-    path it lives at, e.g. ``UneditedSources/Figure S8 - .../figS8_....pdf``);
+    path it lives at, e.g. ``UneditedSources/Figure S8 - .../figS8_....pdf``), plus ``UneditedSources/*/*.pdf`` masters
+    that have no top-level PDF (Figure S7);
   * the newest ``--dates`` dated folders (``YYYY-MM-DD``) of every ``UneditedSources/*/Inputs``.
 
 Inputs always mirror the source: they are the notebook's output and the pilot never edits them, so a changed input
 replaces its pilot copy (and the panel PDF the pipeline built from the old SVG is set aside, to be rebuilt). Masters
-the pilot has rewritten (migrated / updated) are kept unless ``--refresh``. Replaced pilot files are moved to
+the pilot has rewritten (migrated / updated) are kept unless ``--refresh``. Notebook-written masters with no top-level
+PDF (Figure S7) are refreshed on each sync. Replaced pilot files are moved to
 ``figures/_replaced/<timestamp>/`` rather than overwritten. A ``figures/_sync_log.json`` records what came from where.
 
     python copy_dropbox_figures.py [--dates 2|all] [--refresh] [--dry-run] [--source <Figures>]
@@ -32,16 +34,36 @@ DATE_DIR_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 SKIP_NAMES = {'desktop.ini', 'thumbs.db', '.ds_store'}
 
 
-def master_copies(source: Path) -> Iterator[Tuple[Path, Path]]:
-    """``(real source file, path relative to source)`` for each top-level ``*.pdf`` master (symlinks followed)."""
+def master_copies(source: Path) -> Iterator[Tuple[Path, Path, str]]:
+    """``(real source file, path relative to source, kind)`` for each master PDF.
+
+    Top-level ``*.pdf`` files are followed through symlinks. Figure-folder PDFs that have no top-level
+    PDF (Figure S7, whose published file is an SVG) are copied from ``UneditedSources/*/*.pdf`` and
+    marked ``generated_master`` so a later notebook rewrite replaces the pilot copy.
+    """
+    seen: set = set()
+    source_real = source.resolve()
     for entry in sorted(source.glob('*.pdf')):
         real = entry.resolve()
         try:
-            rel = real.relative_to(source.resolve())
+            rel = real.relative_to(source_real)
         except ValueError:  ## a link pointing outside the Figures tree: keep it at the top level under its own name
             rel = Path(entry.name)
-        yield real, rel
+        seen.add(rel)
+        yield real, rel, 'master'
     ## END for entry in sorted(source.glob('*.pdf'))...
+
+    for entry in sorted(source.joinpath('UneditedSources').glob('*/*.pdf')):
+        real = entry.resolve()
+        try:
+            rel = real.relative_to(source_real)
+        except ValueError:
+            continue
+        if rel in seen:
+            continue
+        seen.add(rel)
+        yield real, rel, 'generated_master'
+    ## END for entry in sorted(source.joinpath('UneditedSources').glob('*/*.pdf'))...
 
 
 def _has_files(folder: Path) -> bool:
@@ -76,7 +98,7 @@ def sync(source: Path, dest: Path, *, n_dates: Optional[int] = 2, refresh: bool 
         raise ValueError(f"source '{src_real}' and destination '{dst_real}' must not contain each other")
     stamp = datetime.now().strftime('%Y-%m-%d_%H%M%S')
     log: Dict[str, List[str]] = {'copied': [], 'kept': [], 'unchanged': [], 'replaced': [], 'stale_pdfs': []}
-    jobs = [('master', s, r) for s, r in master_copies(source)] + [('input', s, r) for s, r in input_copies(source, n_dates)]
+    jobs = [(kind, s, r) for s, r, kind in master_copies(source)] + [('input', s, r) for s, r in input_copies(source, n_dates)]
     def park(rel: Path) -> None:
         if not dry_run:
             parked = dest.joinpath('_replaced', stamp, rel)

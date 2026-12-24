@@ -276,6 +276,13 @@ static = true
 
 
 [[figure]]
+key = "figS7"
+master = "UneditedSources/Figure S7 - Demonstration of our Heuristic Algorithms for Detecting Trajectory-like Replay/figS7_HeuristicSubsequencesAlgorithm.pdf"
+static = true
+note = "The notebook stacks the PLI and map-step panels into this PDF. The paper currently points at the sibling SVG; there is no top-level PDF symlink."
+
+
+[[figure]]
 key = "figS8"
 master = "UneditedSources/Figure S8 - Effect of Heuristic-filtering P_Short Scatter over Time - perTimeBin/figS8_EffectHeuristicFiltering_perTimeBin.pdf"
 published = "figS8_EffectHeuristicFiltering_perTimeBin.pdf"

@@ -2473,8 +2473,10 @@ NOTEBOOK_FIGURE_KEYS: Dict[str, str] = {
     'Figure 3': 'fig3',
     'Figure 4': 'fig4',
     'Figure 5': 'fig5',
+    'Figure S2': 'figS2',
     'Figure S3': 'figS3',
     'Figure S4': 'figS4',
+    'Figure S7': 'figS7',
     'Figure S8': 'figS8',
 }
 
@@ -2483,7 +2485,7 @@ def build_from_notebook(figure_names: Optional[Sequence[str]], *, date: str, out
                         figures_config_dict: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Relink testing-tree masters for notebook figure names and write embedded finals.
 
-    ``figure_names`` uses the notebook labels (``Figure 2``, ``Figure 3``, ``Figure 4``, ``Figure 5``, ``Figure S8``, ...). ``None`` selects every mapped figure.
+    ``figure_names`` uses the notebook labels (``Figure 2``, ``Figure 3``, ``Figure 4``, ``Figure 5``, ``Figure S2``, ``Figure S7``, ``Figure S8``, ...). ``None`` selects every mapped figure.
     Names with no manifest entry (``Figure S9``) are skipped. Held figures are exported as they stand, without relinking.
     Finals go to ``figures/_final/<date>/`` unless ``out_dir`` is set. Dropbox inputs are copied into the testing tree first when ``sync`` is true.
     ``figures_config_dict`` is the same config passed to ``FigureS8.main_all_figs``. Figure 4 reads ``separate_laps_pbes_figures``; Figure S8 reads ``overlay_filter_panels``, ``summary_bar_primary``, and ``separate_laps_pbes_figures``.

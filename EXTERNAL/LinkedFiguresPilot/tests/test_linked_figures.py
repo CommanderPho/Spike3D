@@ -116,7 +116,7 @@ def test_shipped_manifest_parses_in_both_trees() -> None:
     for tree in ('testing', 'deploy'):
         m = lf.load_manifest(tree=tree)
         keys = [f.key for f in m.figures]
-        assert keys == ['fig1', 'fig2', 'fig3', 'fig4', 'fig5', 'figS1', 'figS2', 'figS3', 'figS4', 'figS6', 'figS8']
+        assert keys == ['fig1', 'fig2', 'fig3', 'fig4', 'fig5', 'figS1', 'figS2', 'figS3', 'figS4', 'figS6', 'figS7', 'figS8']
 
 
 # ----------------------------------------------------------------------------------------------------------------------
