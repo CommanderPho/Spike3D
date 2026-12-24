@@ -103,6 +103,15 @@ FIG4_ALL_SUMMARY_SLOT: str = 'F4_all_summary'
 FIG4_LAYOUT_GAP_PT: float = 8.0
 FIG4_OVERLAY_LAYER: str = 'Layer 2'
 FIG4_OVERLAY_SOURCE_NAME: str = 'ShortLongArrowAxis_y'
+FIG4_LETTER_LAYER: str = 'SubfigureLetters'
+FIG4_SUMMARY_LETTER_LAYER: str = 'Layer 2'
+FIG4_C_SUMMARY_OFFSET_X: float = 17.0652977002716  ## summary.x - c.x on the hand-labeled reference
+FIG4_LETTER_SPECS: Dict[str, Dict[str, Any]] = {
+    'a': {'layer': FIG4_LETTER_LAYER, 'x': 9.1108, 'y': 4.03201875000002},
+    'b': {'layer': FIG4_LETTER_LAYER, 'x': 9.1108, 'y': 148.29601875000003},
+    'c': {'layer': FIG4_SUMMARY_LETTER_LAYER, 'x': 379.4725460965418, 'y': 4.03201875000002},
+    'd': {'layer': FIG4_LETTER_LAYER, 'x': 9.1108, 'y': 306.24801875},
+}
 FIG4_SPLIT_PRIMARY_STEMS: Tuple[str, ...] = (
     'Figure 4_SummaryStats_Laps_perTimeBin', 'Figure 4_SummaryStats_PBEs_perTimeBin',
     'Figure 4_SummaryStats_Laps_perTimeBin_animal_legend', 'Figure 4_SummaryStats_PBEs_perTimeBin_animal_legend',
@@ -1259,8 +1268,10 @@ def verify_figure(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec
         result = verify_master(client, master, layout_fig, sandbox=manifest.sandbox, inactive_slot_names=inactive)
         if fig.key == FIG4_KEY:
             overlay_verification = verify_fig4_overlays(client, master, layout_fig)
+            letter_verification = verify_fig4_letters(client, master)
             result['overlays'] = overlay_verification['overlays']
-            result['problems'] = list(result['problems']) + list(overlay_verification['problems'])
+            result['letters'] = letter_verification['letters']
+            result['problems'] = list(result['problems']) + list(overlay_verification['problems']) + list(letter_verification['problems'])
     result['problems'] = list(result['problems']) + check_published(fig)
     conflicts = conflicted_copies(master)
     if conflicts:
@@ -1476,7 +1487,7 @@ def migrate(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, d
 
 
 def fig4_layout_needles(fig: FigureSpec) -> List[Needle]:
-    names: List[Needle] = [SLOT_PREFIX, FIG4_OVERLAY_SOURCE_NAME, FIG4_OVERLAY_LAYER]
+    names: List[Needle] = [SLOT_PREFIX, FIG4_OVERLAY_SOURCE_NAME, FIG4_OVERLAY_LAYER, FIG4_LETTER_LAYER, FIG4_SUMMARY_LETTER_LAYER]
     for overlay in fig.overlays:
         names.extend([overlay.name, overlay.layer, overlay.source_name])
     ## END for overlay in fig.overlays...
@@ -1526,6 +1537,168 @@ def fig4_layout_needs_update(query: DocQuery, separate_laps_pbes_figures: bool, 
         if (not separate_laps_pbes_figures) != all_visible:
             return True
     return fig4_overlay_needs_update(query, overlays)
+
+
+def inspect_fig4_letters(client: VectorCraftClient, path: Path) -> Dict[str, DocNode]:
+    """Return the Figure 4 panel-letter Type objects keyed by ``a``/``b``/``c``/``d``."""
+    q = query_document(client, path, [FIG4_LETTER_LAYER, FIG4_SUMMARY_LETTER_LAYER])
+    letters: Dict[str, DocNode] = {}
+    for layer_name in (FIG4_LETTER_LAYER, FIG4_SUMMARY_LETTER_LAYER):
+        layers = q.named(layer_name, 'Layer') or q.named(layer_name)
+        if len(layers) != 1:
+            raise ValueError(f"[fig4] expected 1 '{layer_name}' layer, found {len(layers)}")
+        inspected = _cmd_results(client.run(input=path, commands=[('document.inspect', {'ids': [layers[0].id], 'depth': 1, 'childLimit': 100})]))[0] or {}
+        layer_info = next((n for n in (inspected.get('nodes') or []) if n.get('id') == layers[0].id), {})
+        for child in layer_info.get('children') or []:
+            name = str(child.get('name') or '')
+            if name in FIG4_LETTER_SPECS and kind_label(child.get('kind')).lower() == 'type' and layer_name == FIG4_LETTER_SPECS[name]['layer']:
+                letters[name] = DocNode(id=child['id'], name=name, kind='Type', visible=bool(child.get('visible', True)), locked=bool(child.get('locked', False)),
+                                        bounds=bounds_xywh(child.get('bounds')), ancestors=(layers[0].id,))
+            elif (name == 'c') and (layer_name == FIG4_LETTER_LAYER) and kind_label(child.get('kind')).lower() == 'type':
+                letters['_legacy_bottom_c'] = DocNode(id=child['id'], name=name, kind='Type', visible=bool(child.get('visible', True)), locked=bool(child.get('locked', False)),
+                                                      bounds=bounds_xywh(child.get('bounds')), ancestors=(layers[0].id,))
+        ## END for child in layer_info.get('children')...
+    ## END for layer_name in (FIG4_LETTER_LAYER, FIG4_SUMMARY_LETTER_LAYER)...
+    return letters
+
+
+def fig4_letter_target_bounds(letter: str, summary_bounds: Optional[Mapping[str, float]] = None) -> Dict[str, float]:
+    spec = FIG4_LETTER_SPECS[letter]
+    x = float(spec['x'])
+    y = float(spec['y'])
+    if (letter == 'c') and summary_bounds:
+        x = float(summary_bounds.get('x', 0.0)) - FIG4_C_SUMMARY_OFFSET_X
+        y = float(FIG4_LETTER_SPECS['a']['y'])
+    return {'x': x, 'y': y}
+
+
+def fig4_letters_need_update(client: VectorCraftClient, path: Path) -> bool:
+    """Whether any Figure 4 panel letter is missing, hidden, on the wrong layer, or off its saved bounds."""
+    try:
+        letters = inspect_fig4_letters(client, path)
+    except ValueError:
+        return True
+    q = query_document(client, path, [SLOT_PREFIX])
+    summary = q.named(f'{SLOT_PREFIX}{FIG4_ALL_SUMMARY_SLOT}')
+    summary_bounds = summary[0].bounds if (len(summary) == 1 and effective_visible(summary[0], q.nodes)) else None
+    for letter, spec in FIG4_LETTER_SPECS.items():
+        node = letters.get(letter)
+        if node is None or (not node.visible):
+            return True
+        target = fig4_letter_target_bounds(letter, summary_bounds)
+        bounds = node.bounds or {}
+        if (abs(float(bounds.get('x', 0.0)) - target['x']) > BOUNDS_TOLERANCE_PT) or (abs(float(bounds.get('y', 0.0)) - target['y']) > BOUNDS_TOLERANCE_PT):
+            return True
+        layer_nodes = q.named(str(spec['layer']), 'Layer') or q.named(str(spec['layer']))
+        if (not layer_nodes) or (node.ancestors[0] != layer_nodes[0].id):
+            return True
+    ## END for letter, spec in FIG4_LETTER_SPECS.items()...
+    return False
+
+
+def apply_fig4_letters(client: VectorCraftClient, master: Path, dest: Path) -> Dict[str, Any]:
+    """Ensure Figure 4 panel letters a/b/c/d match the hand-labeled reference."""
+    letters = inspect_fig4_letters(client, master)
+    q = query_document(client, master, [SLOT_PREFIX, FIG4_LETTER_LAYER, FIG4_SUMMARY_LETTER_LAYER])
+    summary = q.named(f'{SLOT_PREFIX}{FIG4_ALL_SUMMARY_SLOT}')
+    summary_bounds = summary[0].bounds if (len(summary) == 1 and effective_visible(summary[0], q.nodes)) else None
+    cmds: List[Any] = []
+    created: List[str] = []
+
+    legacy_c = letters.pop('_legacy_bottom_c', None)
+    if ('d' not in letters) and (legacy_c is not None):
+        cmds.append(('object.setProps', {'ids': [legacy_c.id], 'name': 'd'}))
+        cmds.append(('text.setText', {'id': legacy_c.id, 'text': 'd'}))
+
+    source = letters.get('a') or letters.get('b') or letters.get('d')
+    if source is None:
+        raise ValueError('[fig4] missing panel letter a/b/d to copy for missing labels')
+
+    missing = [letter for letter in FIG4_LETTER_SPECS if letter not in letters]
+    if cmds or missing:
+        cmds.append(('file.saveCopy', {'path': str(dest)}))
+        client.run(input=master, commands=cmds)
+        master = dest
+        letters = inspect_fig4_letters(client, master)
+        q = query_document(client, master, [SLOT_PREFIX, FIG4_LETTER_LAYER, FIG4_SUMMARY_LETTER_LAYER])
+        source = letters.get('a') or letters.get('b') or letters.get('d')
+
+    for letter, spec in FIG4_LETTER_SPECS.items():
+        if letter in letters:
+            continue
+        layers = q.named(str(spec['layer']), 'Layer') or q.named(str(spec['layer']))
+        if len(layers) != 1:
+            raise ValueError(f"[fig4] expected 1 '{spec['layer']}' layer, found {len(layers)}")
+        copied = _cmd_results(client.run(input=master, commands=[('layer.move', {'ids': [source.id], 'target': layers[0].id, 'place': 'inside', 'copy': True}),
+                                                                ('file.saveCopy', {'path': str(dest)})]))[0] or {}
+        new_ids = list(copied.get('ids') or [])
+        if len(new_ids) != 1:
+            raise RuntimeError(f"[fig4] could not create panel letter '{letter}': ids {new_ids}")
+        client.run(input=dest, commands=[('object.setProps', {'ids': new_ids, 'name': letter, 'visible': True}),
+                                         ('text.setText', {'id': new_ids[0], 'text': letter}),
+                                         ('file.saveCopy', {'path': str(dest)})])
+        master = dest
+        letters = inspect_fig4_letters(client, master)
+        q = query_document(client, master, [SLOT_PREFIX, FIG4_LETTER_LAYER, FIG4_SUMMARY_LETTER_LAYER])
+        created.append(letter)
+    ## END for letter, spec in FIG4_LETTER_SPECS.items()...
+
+    cmds = []
+    placed: Dict[str, Dict[str, float]] = {}
+    for letter, spec in FIG4_LETTER_SPECS.items():
+        node = letters.get(letter)
+        if node is None:
+            raise ValueError(f"[fig4] missing panel letter '{letter}'")
+        layers = q.named(str(spec['layer']), 'Layer') or q.named(str(spec['layer']))
+        if len(layers) != 1:
+            raise ValueError(f"[fig4] expected 1 '{spec['layer']}' layer, found {len(layers)}")
+        if node.ancestors[0] != layers[0].id:
+            cmds.append(('layer.move', {'ids': [node.id], 'target': layers[0].id, 'place': 'inside'}))
+        cmds.append(('object.setProps', {'ids': [node.id], 'name': letter, 'visible': True}))
+        cmds.append(('text.setText', {'id': node.id, 'text': letter}))
+        target = fig4_letter_target_bounds(letter, summary_bounds)
+        bounds = node.bounds or {}
+        dx = target['x'] - float(bounds.get('x', 0.0))
+        dy = target['y'] - float(bounds.get('y', 0.0))
+        if (abs(dx) > BOUNDS_TOLERANCE_PT) or (abs(dy) > BOUNDS_TOLERANCE_PT):
+            cmds.append(('object.move', {'ids': [node.id], 'dx': dx, 'dy': dy}))
+        placed[letter] = target
+    ## END for letter, spec in FIG4_LETTER_SPECS.items()...
+    cmds.append(('file.saveCopy', {'path': str(dest)}))
+    client.run(input=master, commands=cmds)
+    return {'created': created, 'placed': placed}
+
+
+def verify_fig4_letters(client: VectorCraftClient, path: Path) -> Dict[str, Any]:
+    """Check that Figure 4 panel letters a/b/c/d are present, visible, and at the saved bounds."""
+    problems: List[str] = []
+    letters_out: Dict[str, Any] = {}
+    try:
+        letters = inspect_fig4_letters(client, path)
+    except ValueError as e:
+        return {'ok': False, 'problems': [str(e)], 'letters': letters_out}
+    q = query_document(client, path, [SLOT_PREFIX, FIG4_LETTER_LAYER, FIG4_SUMMARY_LETTER_LAYER])
+    summary = q.named(f'{SLOT_PREFIX}{FIG4_ALL_SUMMARY_SLOT}')
+    summary_bounds = summary[0].bounds if (len(summary) == 1 and effective_visible(summary[0], q.nodes)) else None
+    for letter, spec in FIG4_LETTER_SPECS.items():
+        node = letters.get(letter)
+        if node is None:
+            problems.append(f"[fig4] missing panel letter '{letter}'")
+            continue
+        target = fig4_letter_target_bounds(letter, summary_bounds)
+        bounds = node.bounds or {}
+        letters_out[letter] = {'id': node.id, 'bounds': bounds, 'target': target, 'visible': node.visible}
+        if not node.visible:
+            problems.append(f"[fig4] panel letter '{letter}' is hidden")
+        layer_nodes = q.named(str(spec['layer']), 'Layer') or q.named(str(spec['layer']))
+        if (not layer_nodes) or (node.ancestors[0] != layer_nodes[0].id):
+            problems.append(f"[fig4] panel letter '{letter}' is not on '{spec['layer']}'")
+        dx = float(bounds.get('x', 0.0)) - target['x']
+        dy = float(bounds.get('y', 0.0)) - target['y']
+        if (abs(dx) > BOUNDS_TOLERANCE_PT) or (abs(dy) > BOUNDS_TOLERANCE_PT):
+            problems.append(f"[fig4] panel letter '{letter}' bounds moved {{'x': {round(dx, 3)}, 'y': {round(dy, 3)}}}")
+    ## END for letter, spec in FIG4_LETTER_SPECS.items()...
+    return {'ok': not problems, 'problems': problems, 'letters': letters_out}
 
 
 def pick_fig4_overlay_source(query: DocQuery, overlay: OverlaySpec) -> DocNode:
@@ -1744,8 +1917,9 @@ def apply_fig4_layout(client: VectorCraftClient, master: Path, dest: Path, *, fo
     cmds.append(('file.saveCopy', {'path': str(dest)}))
     client.run(input=master, commands=cmds)
     overlay_summary = apply_fig4_overlays(client, dest, dest, overlays)
+    letter_summary = apply_fig4_letters(client, dest, dest)
     client.run(input=dest, commands=[('artboard.fitToArt', {'index': 0}), ('file.saveCopy', {'path': str(dest)})])
-    return {'created_all_summary': created_all, 'separate_laps_pbes_figures': separate_laps_pbes_figures, 'overlays': overlay_summary}
+    return {'created_all_summary': created_all, 'separate_laps_pbes_figures': separate_laps_pbes_figures, 'overlays': overlay_summary, 'letters': letter_summary}
 
 
 def fig2_layout_needles() -> List[Needle]:
@@ -2013,7 +2187,8 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     linked_dates = [d for d in (linked_input_date(fig, (q.link_of(nid) or {}).get('path')) for nid in slot_ids.values()) if d]
     keep_newer_links = date is None and linked_dates and folder.name < max(linked_dates)
     overlays_need_update = (fig.key == FIG4_KEY) and fig4_overlay_needs_update(q, layout_fig.overlays)
-    if keep_newer_links and (not overlays_need_update):
+    letters_need_update = (fig.key == FIG4_KEY) and fig4_letters_need_update(client, master)
+    if keep_newer_links and (not overlays_need_update) and (not letters_need_update):
         return {'figure': fig.key, 'tree': manifest.tree, 'master': master.as_posix(), 'inputs': folder.as_posix(), 'result': 'kept',
                 'input_warnings': choice.warnings + [f"slots already link inputs from {max(linked_dates)}, newer than the newest usable folder {folder.name}: master left as is"],
                 'skipped_newer_inputs': [f'{n}: {w}' for n, w in choice.skipped]}
@@ -2038,7 +2213,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
     current = all((s.name in slot_ids) and (_norm_path((q.link_of(slot_ids[s.name]) or {}).get('path')) == _norm_path(pdfs[s.file])) and (q.check_status_of(slot_ids[s.name]) == 'ok') for s in layout_fig.slots)
     layout_current = True
     if fig.key == FIG4_KEY:
-        layout_current = not fig4_layout_needs_update(q, separate_laps_pbes_figures, overlays=layout_fig.overlays)
+        layout_current = (not fig4_layout_needs_update(q, separate_laps_pbes_figures, overlays=layout_fig.overlays)) and (not letters_need_update)
     elif (fig.key == FIGS8_KEY) and figures_config_dict:
         inactive = set(figs8_inactive_slot_names(figures_config_dict, layout_fig=layout_fig))
         for slot_name in FIGS8_SCATTER_SLOT_BY_PANEL.values():
@@ -2062,7 +2237,7 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
         options = {name: placement_options_for(before_bounds[name], q.link_of(nid)) for name, nid in slot_ids.items()}
         summary['placement'] = options
         if keep_newer_links:
-            shutil.copy2(master, tmp)  ## keep the newer linked panels; only the Figure 4 helper-arrow overlays still need placing
+            shutil.copy2(master, tmp)  ## keep the newer linked panels; only the Figure 4 overlays/letters still need placing
         else:
             client.run(input=master, commands=[('links.placementOptions', {'ids': [slot_ids[name]], **opts}) for name, opts in options.items()]
                        + ([('links.relink', {'paths': paths, 'scope': 'each'})] if paths else []) + [('file.saveCopy', {'path': str(tmp)})])
@@ -2091,8 +2266,10 @@ def update(client: VectorCraftClient, manifest: Manifest, fig: FigureSpec, *, da
         verification = verify_master(client, tmp, layout_fig, expected_pdfs=pdfs, sandbox=manifest.sandbox, inactive_slot_names=inactive)
         if fig.key == FIG4_KEY:
             overlay_verification = verify_fig4_overlays(client, tmp, layout_fig)
+            letter_verification = verify_fig4_letters(client, tmp)
             verification['overlays'] = overlay_verification['overlays']
-            verification['problems'] = list(verification['problems']) + list(overlay_verification['problems'])
+            verification['letters'] = letter_verification['letters']
+            verification['problems'] = list(verification['problems']) + list(overlay_verification['problems']) + list(letter_verification['problems'])
             verification['ok'] = not verification['problems']
         moved = {}
         for name, info in verification['slots'].items():
