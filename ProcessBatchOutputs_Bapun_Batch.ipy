@@ -164,15 +164,17 @@ _cli_parser.add_argument('--shuffles', type=int, default=1024, help='num_shuffle
 _cli_parser.add_argument('--only', type=str, default=None, help='Optional targeted-export recipe overlay. Recipes: export_bapun_train_test; pickle_clusterless; pickle_spyglass_clusterless; figures_bapun_train_test; figures_bapun_clusterless; figures_bapun_spyglass_clusterless')
 _cli_parser.add_argument('--status', action='store_true', help='Do not generate/submit: find newest matching submit_phase_chains_*.sh and run --status')
 _cli_parser.add_argument('--cancel', action='store_true', help='Do not generate/submit: find newest matching submit_phase_chains_*.sh and run --cancel')
+_cli_parser.add_argument('--copy-inputs-turbo-to-scratch', action='store_true', help='GL only: discover sessions on Turbo and copy pickles/sidecars onto scratch before generate. Default: scratch-only; do not copy from Turbo.')
 _cli_args, _ = _cli_parser.parse_known_args()
 if bool(_cli_args.status) and bool(_cli_args.cancel):
     raise SystemExit('ERROR: --status and --cancel are mutually exclusive.')
+_copy_inputs_turbo_to_scratch: bool = bool(_cli_args.copy_inputs_turbo_to_scratch)
 
 BATCH_DAY_DATE: str = _cli_args.date
 # Distinct from KDIBA `{date}_{computer}` so collected_outputs never collide:
 BATCH_DATE_TO_USE = f'{BATCH_DAY_DATE}_Bapun_{_cli_args.computer}'
 _batch_host_suffix: str = f'_Bapun_{_cli_args.computer}'
-print(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
+print(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --copy-inputs-turbo-to-scratch={_copy_inputs_turbo_to_scratch} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
 
 # ==================================================================================================================== #
 # GL Turbo->Scratch workaround (set FORCE_SCRATCH_WRITES=False / comment out when Turbo is R/W again)                   #
@@ -186,8 +188,12 @@ print(f'use_scratch_writes: {use_scratch_writes}')
 
 if use_scratch_writes:
     scripts_output_path, collected_outputs_path, scratch_write_root = GreatlakesTurboToScratchHelpers.build_scratch_output_paths()
-    assert turbo_data_root is not None and turbo_data_root.exists(), f"use_scratch_writes=True but turbo_data_root missing/unusable: {turbo_data_root}"
-    session_discovery_data_root: Path = turbo_data_root
+    if _copy_inputs_turbo_to_scratch:
+        assert turbo_data_root is not None and turbo_data_root.exists(), f"--copy-inputs-turbo-to-scratch requires turbo_data_root, got: {turbo_data_root}"
+        session_discovery_data_root: Path = turbo_data_root
+    else:
+        session_discovery_data_root = scratch_write_root
+    ## END if _copy_inputs_turbo_to_scratch...
     global_data_root_parent_path = scratch_write_root
 else:
     scratch_write_root = None
@@ -353,9 +359,12 @@ _bapun_known_data_roots = [Path(v).resolve() for v in [
     Path(r'/nfs/turbo/umms-kdiba/Data'),
     Path('/Users/pho/data'),
 ]]
-if use_scratch_writes and turbo_data_root is not None:
+if use_scratch_writes and _copy_inputs_turbo_to_scratch and (turbo_data_root is not None):
     # Prefer turbo for discovery when staging; also try scratch if already staged:
     _bapun_known_data_roots = [turbo_data_root.resolve(), scratch_write_root.resolve()] + [p for p in _bapun_known_data_roots if p not in (turbo_data_root.resolve(), scratch_write_root.resolve())]
+elif use_scratch_writes:
+    _bapun_known_data_roots = [scratch_write_root.resolve()]
+## END if use_scratch_writes and _copy_inputs_turbo_to_scratch and (turbo_data_root is not None)...
 
 good_session_concrete_folders, session_global_data_root_parent_paths = build_bapun_concrete_session_folders_per_root(included_session_contexts=included_session_contexts, known_global_data_root_parent_paths=_bapun_known_data_roots, debug_print=True)
 if len(good_session_concrete_folders) == 0:
@@ -490,9 +499,13 @@ if bool(_cli_args.status) or bool(_cli_args.cancel):
 
 _, _venv_activate_path, _vscode_python = resolve_spike3d_batch_venv_paths(batch_execution_target)
 
-if use_scratch_writes:
+if use_scratch_writes and _copy_inputs_turbo_to_scratch:
     good_session_concrete_folders, session_global_data_root_parent_paths, global_data_root_parent_path = GreatlakesTurboToScratchHelpers.stage_sessions_for_scratch_run(turbo_session_folders=good_session_concrete_folders, source_data_root=session_discovery_data_root, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, scratch_data_root=scratch_write_root, skip_if_dest_newer_or_equal=True)
     _time_checkpoint('paths: GreatlakesTurboToScratchHelpers.stage_sessions_for_scratch_run')
+elif use_scratch_writes:
+    session_global_data_root_parent_paths = {a_session_folder.context: scratch_write_root for a_session_folder in good_session_concrete_folders}
+    print(f'scratch-only: skipping Turbo->scratch input copy; discovery/write root={scratch_write_root}')
+## END if use_scratch_writes and _copy_inputs_turbo_to_scratch...
 
 session_basedirs_dict: Dict[IdentifyingContext, Path] = {a_session_folder.context: a_session_folder.path for a_session_folder in good_session_concrete_folders}
 effective_included_session_contexts = [c for c in included_session_contexts if c in session_basedirs_dict]

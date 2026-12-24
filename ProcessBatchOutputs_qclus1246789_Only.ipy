@@ -214,6 +214,9 @@ ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-11-27 --compute
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-09 --computer GL --tbin 0.025 --phases 2
 # also: python scripts/repos_pull_changes.py
 
+## GL default is scratch-only discovery/writes. Copy Turbo session inputs onto scratch only when requested:
+ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --git-pull --date 2026-12-23 --computer GL --tbin 0.025 --phases 012 --copy-inputs-turbo-to-scratch
+
 ## Post-complete async Globus Scratch→Apogee for this-run collected_outputs (opt-in; add --globus-include-session-files for session pickles/h5):
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-09 --computer GL --tbin 0.025 --phases 2 --globus-transfer
 ipython ProcessBatchOutputs_qclus1246789_Only.ipy -- --date 2026-12-09 --computer GL --tbin 0.025 --phases 2 --globus-transfer --globus-include-session-files
@@ -241,11 +244,12 @@ _cli_parser.add_argument('--override-set', type=str, default=None, help='Named g
 _cli_parser.add_argument('--status', action='store_true', help='Early exit (before heavy imports): print + run newest matching submit_phase_chains_*.sh --status (Slurm only).')
 _cli_parser.add_argument('--cancel', action='store_true', help='Early exit (before heavy imports): print + run newest matching submit_phase_chains_*.sh --cancel (Slurm only).')
 _cli_parser.add_argument('--git-pull', action='store_true', help='Before heavy imports: git pull NeuroPy/pyPhoCoreHelpers/pyPhoPlaceCellAnalysis/Spike3D (cross-platform repos_pull_changes). Honored early near top of this script.')
+_cli_parser.add_argument('--copy-inputs-turbo-to-scratch', action='store_true', help='GL only: discover sessions on Turbo and copy pickles/sidecars onto scratch before generate. Default: scratch-only; do not copy from Turbo.')
 _cli_parser.add_argument('--globus-transfer', action='store_true', help='Enable post-complete async Globus Scratch→Apogee for this-run collected_outputs files (via PhoGlobusHelpers).')
 _cli_parser.add_argument('--globus-include-session-files', action='store_true', help='With Globus transfer: also include session-folder pickles/h5. Auto-enables --globus-transfer if omitted.')
 _cli_parser.add_argument('--make-versioned-results', type=str, default=None, help='Copy each session canonical loadedSessPickle and global_computation_results pickle to {stem}_NAME.pkl, then exit. Does not overwrite canonical stems. Mutually exclusive with --use-versioned-results.')
 _cli_parser.add_argument('--use-versioned-results', type=str, default=None, help='Load and save session pickles as {stem}_NAME.pkl (the snapshot from --make-versioned-results) so a concurrent clean run can overwrite the canonical stems.')
-_cli_parser.add_argument('--print-all-versioned-results', action='store_true', help='Print every named session pickle snapshot for the included sessions (Turbo + scratch on GL when applicable), then exit. Does not stage, copy, or generate scripts.')
+_cli_parser.add_argument('--print-all-versioned-results', action='store_true', help='Print every named session pickle snapshot for the included sessions (scratch by default on GL; Turbo + scratch when --copy-inputs-turbo-to-scratch), then exit. Does not stage, copy, or generate scripts.')
 _cli_parser.add_argument('--debug_print', action='store_true', help='Verbose generate/stage/submit logs (TIMING, scratch stage, destination summary, per-session sbatch). Default: quiet; prints the Chain status bash line plus ERROR/WARN.')
 _cli_parser.add_argument('--profiling', action='store_true', help='Enable pipeline function-level profiling for generated session jobs. Default: off (no profiler start, no profile files).')
 _cli_args, _ = _cli_parser.parse_known_args()
@@ -254,6 +258,7 @@ _enable_pipeline_profiling: bool = bool(_cli_args.profiling)
 _make_versioned_results_name: Optional[str] = _cli_args.make_versioned_results
 _use_versioned_results_name: Optional[str] = _cli_args.use_versioned_results
 _print_all_versioned_results: bool = bool(_cli_args.print_all_versioned_results)
+_copy_inputs_turbo_to_scratch: bool = bool(_cli_args.copy_inputs_turbo_to_scratch)
 if _make_versioned_results_name and _use_versioned_results_name:
     raise SystemExit('ERROR: --make-versioned-results and --use-versioned-results are mutually exclusive.')
 if _make_versioned_results_name:
@@ -272,7 +277,7 @@ if bool(_cli_args.globus_include_session_files) and (not bool(_cli_args.globus_t
 BATCH_DAY_DATE: str = _cli_args.date
 BATCH_DATE_TO_USE = f'{BATCH_DAY_DATE}_{_cli_args.computer}' # used for filenames throught the notebook
 _batch_host_suffix: str = BATCH_DATE_TO_USE[len(BATCH_DAY_DATE):] if BATCH_DATE_TO_USE.startswith(BATCH_DAY_DATE) else f'_{BATCH_DATE_TO_USE}'
-_dprint(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --git-pull={bool(_cli_args.git_pull)} --globus-transfer={_enable_globus_transfer} --globus-include-session-files={_globus_include_session_files} --make-versioned-results={_make_versioned_results_name!r} --use-versioned-results={_use_versioned_results_name!r} --print-all-versioned-results={_print_all_versioned_results} --debug_print={debug_print} --profiling={_enable_pipeline_profiling} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
+_dprint(f'cli --date={_cli_args.date!r} --computer={_cli_args.computer!r} --git-pull={bool(_cli_args.git_pull)} --copy-inputs-turbo-to-scratch={_copy_inputs_turbo_to_scratch} --globus-transfer={_enable_globus_transfer} --globus-include-session-files={_globus_include_session_files} --make-versioned-results={_make_versioned_results_name!r} --use-versioned-results={_use_versioned_results_name!r} --print-all-versioned-results={_print_all_versioned_results} --debug_print={debug_print} --profiling={_enable_pipeline_profiling} -> BATCH_DATE_TO_USE={BATCH_DATE_TO_USE!r}')
 
 # ==================================================================================================================== #
 # GL Turbo->Scratch workaround (set FORCE_SCRATCH_WRITES=False / comment out when Turbo is R/W again)                   #
@@ -288,12 +293,16 @@ _dprint(f'use_scratch_writes: {use_scratch_writes}')
 # scripts_output_path = Path('output/gen_scripts/').resolve() # Apogee
 # # scripts_output_path = Path('/home/halechr/FastData/gen_scripts/').resolve() # Lab
 # assert scripts_output_path.exists()
-# GL: discover sessions on Turbo (read root); stage + write under scratch. Non-GL: single extant data root for both.
+# GL: write under scratch. Default discover on scratch. --copy-inputs-turbo-to-scratch discovers on Turbo then copies inputs onto scratch. Non-GL: single extant data root for both.
 if use_scratch_writes:
     scripts_output_path, collected_outputs_path, scratch_write_root = GreatlakesTurboToScratchHelpers.build_scratch_output_paths() # GL Turbo->Scratch workaround
-    assert turbo_data_root is not None and turbo_data_root.exists(), f"use_scratch_writes=True but turbo_data_root missing/unusable: {turbo_data_root}"
-    session_discovery_data_root: Path = turbo_data_root  # Turbo: discover / stage source
-    global_data_root_parent_path = scratch_write_root  # scratch: job write root (after staging)
+    if _copy_inputs_turbo_to_scratch:
+        assert turbo_data_root is not None and turbo_data_root.exists(), f"--copy-inputs-turbo-to-scratch requires turbo_data_root, got: {turbo_data_root}"
+        session_discovery_data_root: Path = turbo_data_root  # Turbo: discover / stage source
+    else:
+        session_discovery_data_root = scratch_write_root  # scratch-only: discover and write on scratch
+    ## END if _copy_inputs_turbo_to_scratch...
+    global_data_root_parent_path = scratch_write_root  # scratch: job write root
 else:
     scratch_write_root = None
     known_scripts_output_paths = [Path(v).resolve() for v in ['K:/scratch/gen_scripts', '/Users/pho/repo/Pho Secondary Workspace/Spike3DEnv/cloud/turbo/Data/Output/gen_scripts', '/home/halechr/cloud/turbo/Data/Output/gen_scripts/', '/Users/pho/University of Michigan Dropbox/MED-DibaLabDropbox/Data/Pho/Outputs/output/collected_outputs', '/home/halechr/FastData/gen_scripts/', 'output/gen_scripts/']]
@@ -579,7 +588,7 @@ active_global_batch_result_filename=f'global_batch_result_{BATCH_DATE_TO_USE}.pk
 
 assert session_discovery_data_root.exists(), f"session_discovery_data_root: {session_discovery_data_root} does not exist! Is the right computer's config commented out above?"
 assert global_data_root_parent_path.exists(), f"global_data_root_parent_path: {global_data_root_parent_path} does not exist! Is the right computer's config commented out above?"
-_dprint(f'session_discovery_data_root (Turbo / read root): {session_discovery_data_root}')
+_dprint(f'session_discovery_data_root (read root): {session_discovery_data_root}')
 _dprint(f'global_data_root_parent_path (job write root): {global_data_root_parent_path}')
 good_session_concrete_folders = ConcreteSessionFolder.build_concrete_session_folders(session_discovery_data_root, included_session_contexts)
 if len(good_session_concrete_folders) == 0:
@@ -1008,7 +1017,7 @@ if _print_all_versioned_results:
     for a_session_folder in good_session_concrete_folders:
         print(f'\n{a_session_folder.context}')
         BatchResultVersionHelpers.print_saved_versions_for_basedir(session_basedir=a_session_folder.path, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, root_label='discovery')
-        if use_scratch_writes and (scratch_write_root is not None):
+        if _copy_inputs_turbo_to_scratch and use_scratch_writes and (scratch_write_root is not None):
             _scratch_session_basedir: Path = Path(scratch_write_root).joinpath(GreatlakesTurboToScratchHelpers.session_relpath(a_session_folder.context, basedir=Path(a_session_folder.path)))
             BatchResultVersionHelpers.print_saved_versions_for_basedir(session_basedir=_scratch_session_basedir, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, root_label='scratch')
     ## END for a_session_folder in good_session_concrete_folders...
@@ -1020,11 +1029,15 @@ if _print_all_versioned_results:
     ipython_friendly_exit(0)
 ## END if _print_all_versioned_results...
 
-if use_scratch_writes:
-    ## GL Turbo->Scratch workaround: copy from Turbo discovery root onto scratch; retarget job write root to scratch.
+if use_scratch_writes and _copy_inputs_turbo_to_scratch:
+    ## Opt-in GL Turbo->Scratch copy: copy from Turbo discovery root onto scratch; retarget job write root to scratch.
     _stage_versioned_results_name: str = _use_versioned_results_name or ''  # make-versioned snapshots the canonical stems after they are staged
     good_session_concrete_folders, session_global_data_root_parent_paths, global_data_root_parent_path = GreatlakesTurboToScratchHelpers.stage_sessions_for_scratch_run(turbo_session_folders=good_session_concrete_folders, source_data_root=session_discovery_data_root, pickle_suffix=override_custom_pickle_suffix, tbin_suffix=decoding_time_bin_filename_suffix, versioned_results_name=_stage_versioned_results_name, scratch_data_root=scratch_write_root, skip_if_dest_newer_or_equal=True, debug_print=debug_print)
     _time_checkpoint('paths: GreatlakesTurboToScratchHelpers.stage_sessions_for_scratch_run')
+elif use_scratch_writes:
+    session_global_data_root_parent_paths = {a_session_folder.context: scratch_write_root for a_session_folder in good_session_concrete_folders}
+    _dprint(f'scratch-only: skipping Turbo->scratch input copy; discovery/write root={scratch_write_root}')
+## END if use_scratch_writes and _copy_inputs_turbo_to_scratch...
 
 if _make_versioned_results_name:
     if len(good_session_concrete_folders) == 0:
