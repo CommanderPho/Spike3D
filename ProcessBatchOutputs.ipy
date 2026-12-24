@@ -310,8 +310,7 @@ active_phase_dict['force_recompute_override_computation_kwargs_dict'] = {
 # active_phase_dict['force_recompute_override_computations_includelist'] = ['directional_decoders_evaluate_epochs', 'directional_decoders_epoch_heuristic_scoring']
 active_phase_dict['force_recompute_override_computations_includelist'] = list(active_phase_dict.get('force_recompute_override_computation_kwargs_dict', {}).keys())
 
-active_phase_dict['override_parameters_flat_keypaths_dict'] = {'rank_order_shuffle_analysis.included_qclu_values': included_qclu_values, 'rank_order_shuffle_analysis.minimum_inclusion_fr_Hz': minimum_inclusion_fr_Hz,
-} # need to provide `override_parameters_flat_keypaths_dict`
+active_phase_dict['override_parameters_flat_keypaths_dict'] = {'rank_order_shuffle_analysis.included_qclu_values': included_qclu_values, 'rank_order_shuffle_analysis.minimum_inclusion_fr_Hz': minimum_inclusion_fr_Hz} # need to provide `override_parameters_flat_keypaths_dict`
 
 active_phase_dict['custom_user_completion_function_override_kwargs_dict'] = {
     # 'backup_previous_session_files_completion_function': dict(desired_suffix='Pre2024-11-21'),
